@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using ResolveDesk.Domain.Entities;
 
@@ -14,7 +14,7 @@ public class CategoryConfiguration : IEntityTypeConfiguration<Category>
         builder.Property(c => c.Name).IsRequired().HasMaxLength(100);
         builder.HasIndex(c => c.Name).IsUnique();
         builder.Property(c => c.Description).HasMaxLength(300);
-        builder.Property(c => c.IsActive).IsRequired().HasDefaultValue(true);
+        builder.Property(c => c.IsActive).IsRequired();
 
         builder.HasData(
             new Category { Id = 1, Name = "Soporte Técnico", Description = "Fallas de hardware, software y red.", IsActive = true },
