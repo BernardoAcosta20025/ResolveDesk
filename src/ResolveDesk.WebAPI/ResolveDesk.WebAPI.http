@@ -1,12 +1,12 @@
-@ResolveDesk.WebAPI_HostAddress = http://localhost:5020
+@baseUrl = http://localhost:5020
 
 ### Health Check
-GET {{ResolveDesk.WebAPI_HostAddress}}/health
+GET {{baseUrl}}/health
 Accept: application/json
 
 ### Register
 # @name register
-POST {{ResolveDesk.WebAPI_HostAddress}}/api/auth/register
+POST {{baseUrl}}/api/auth/register
 Content-Type: application/json
 Accept: application/json
 
@@ -18,7 +18,7 @@ Accept: application/json
 
 ### Login
 # @name login
-POST {{ResolveDesk.WebAPI_HostAddress}}/api/auth/login
+POST {{baseUrl}}/api/auth/login
 Content-Type: application/json
 Accept: application/json
 
@@ -28,13 +28,13 @@ Accept: application/json
 }
 
 ### Current Authenticated User
-GET {{ResolveDesk.WebAPI_HostAddress}}/api/auth/me
+GET {{baseUrl}}/api/auth/me
 Authorization: Bearer {{login.response.body.accessToken}}
 Accept: application/json
 
 ### Refresh Token
 # @name refresh
-POST {{ResolveDesk.WebAPI_HostAddress}}/api/auth/refresh
+POST {{baseUrl}}/api/auth/refresh
 Content-Type: application/json
 Accept: application/json
 
@@ -43,7 +43,7 @@ Accept: application/json
 }
 
 ### Revoke Refresh Token
-POST {{ResolveDesk.WebAPI_HostAddress}}/api/auth/revoke
+POST {{baseUrl}}/api/auth/revoke
 Content-Type: application/json
 Accept: application/json
 
