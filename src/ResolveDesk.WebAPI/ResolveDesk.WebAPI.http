@@ -1,6 +1,52 @@
-@ResolveDesk.WebAPI_HostAddress = http://localhost:5020
+@baseUrl = http://localhost:5020
 
-GET {{ResolveDesk.WebAPI_HostAddress}}/weatherforecast/
+### Health Check
+GET {{baseUrl}}/health
 Accept: application/json
 
-###
+### Register
+# @name register
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+Accept: application/json
+
+{
+  "fullName": "Usuario Demo",
+  "email": "demo@resolvedesk.local",
+  "password": "Password123!"
+}
+
+### Login
+# @name login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "demo@resolvedesk.local",
+  "password": "Password123!"
+}
+
+### Current Authenticated User
+GET {{baseUrl}}/api/auth/me
+Authorization: Bearer {{login.response.body.accessToken}}
+Accept: application/json
+
+### Refresh Token
+# @name refresh
+POST {{baseUrl}}/api/auth/refresh
+Content-Type: application/json
+Accept: application/json
+
+{
+  "refreshToken": "{{login.response.body.refreshToken}}"
+}
+
+### Revoke Refresh Token
+POST {{baseUrl}}/api/auth/revoke
+Content-Type: application/json
+Accept: application/json
+
+{
+  "refreshToken": "{{refresh.response.body.refreshToken}}"
+}

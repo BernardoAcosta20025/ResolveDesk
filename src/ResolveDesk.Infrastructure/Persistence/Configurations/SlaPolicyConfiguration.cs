@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using ResolveDesk.Domain.Entities;
 using ResolveDesk.Domain.Enums;
@@ -16,7 +16,7 @@ public class SlaPolicyConfiguration : IEntityTypeConfiguration<SlaPolicy>
         builder.HasIndex(s => s.Priority).IsUnique();
         builder.Property(s => s.FirstResponseMinutes).IsRequired();
         builder.Property(s => s.ResolutionMinutes).IsRequired();
-        builder.Property(s => s.IsActive).IsRequired().HasDefaultValue(true);
+        builder.Property(s => s.IsActive).IsRequired();
 
         builder.HasData(
             new SlaPolicy { Id = 1, Priority = TicketPriority.Baja, FirstResponseMinutes = 240, ResolutionMinutes = 2880, IsActive = true },
