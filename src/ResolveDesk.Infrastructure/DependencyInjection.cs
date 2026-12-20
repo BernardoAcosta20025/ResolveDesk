@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using ResolveDesk.Application.Interfaces;
 using ResolveDesk.Infrastructure.Persistence;
 using ResolveDesk.Infrastructure.Persistence.Repositories;
+using ResolveDesk.Infrastructure.Persistence.Seeding;
 using ResolveDesk.Infrastructure.Security;
 
 namespace ResolveDesk.Infrastructure;
@@ -21,12 +22,16 @@ public static class DependencyInjection
         services.AddSingleton(TimeProvider.System);
 
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
+        services.Configure<SeedAdminOptions>(configuration.GetSection(SeedAdminOptions.SectionName));
         services.AddSingleton<IPasswordHasher, BCryptPasswordHasher>();
         services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
 
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+        services.AddScoped<ICategoryRepository, CategoryRepository>();
+        services.AddScoped<ISlaPolicyRepository, SlaPolicyRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IAdminSeeder, AdminSeeder>();
 
         return services;
     }

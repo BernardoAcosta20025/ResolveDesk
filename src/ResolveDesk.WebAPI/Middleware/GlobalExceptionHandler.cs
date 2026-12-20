@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using ResolveDesk.Domain.Exceptions;
 
 namespace ResolveDesk.WebAPI.Middleware;
@@ -69,6 +71,18 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
     {
         return exception switch
         {
+            NotFoundException => (
+                StatusCodes.Status404NotFound,
+                "Recurso no encontrado",
+                "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                exception.Message),
+
+            ForbiddenException => (
+                StatusCodes.Status403Forbidden,
+                "Acceso denegado",
+                "https://tools.ietf.org/html/rfc9110#section-15.5.4",
+                exception.Message),
+
             ConflictException => (
                 StatusCodes.Status409Conflict,
                 "Conflicto de recurso",
@@ -81,11 +95,23 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 "https://tools.ietf.org/html/rfc9110#section-15.5.2",
                 exception.Message),
 
-            DomainException => (
+            BusinessRuleException or DomainException => (
                 StatusCodes.Status400BadRequest,
                 "Solicitud inválida",
                 "https://tools.ietf.org/html/rfc9110#section-15.5.1",
                 exception.Message),
+
+            DbUpdateException { InnerException: PostgresException { SqlState: "23505" } } => (
+                StatusCodes.Status409Conflict,
+                "Conflicto de recurso",
+                "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+                "Ya existe un recurso con el mismo valor único."),
+
+            DbUpdateException { InnerException: PostgresException { SqlState: "23514" } } => (
+                StatusCodes.Status400BadRequest,
+                "Solicitud inválida",
+                "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                "Los datos enviados incumplen una restricción de integridad de datos."),
 
             _ => (
                 StatusCodes.Status500InternalServerError,

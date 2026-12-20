@@ -1,10 +1,12 @@
 using System.Text;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using ResolveDesk.Application;
 using ResolveDesk.Domain.Enums;
 using ResolveDesk.Infrastructure;
+using ResolveDesk.Infrastructure.Persistence.Seeding;
 using ResolveDesk.Infrastructure.Security;
 using ResolveDesk.WebAPI.Authorization;
 using ResolveDesk.WebAPI.Middleware;
@@ -14,7 +16,12 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 
-builder.Services.AddControllers();
+builder.Services
+    .AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    });
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddOpenApi();
@@ -69,6 +76,12 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "ResolveDe
    .WithName("HealthCheck");
 
 app.MapControllers();
+
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    var adminSeeder = scope.ServiceProvider.GetRequiredService<IAdminSeeder>();
+    await adminSeeder.SeedAsync();
+}
 
 app.Run();
 

@@ -275,6 +275,27 @@ public sealed class AuthServiceTests
     {
         public List<User> Users { get; } = new();
 
+        public Task<IReadOnlyList<User>> GetAllAsync(
+            UserRole? role = null,
+            bool? isActive = null,
+            CancellationToken cancellationToken = default)
+        {
+            IEnumerable<User> query = Users;
+
+            if (role.HasValue)
+            {
+                query = query.Where(u => u.Role == role.Value);
+            }
+
+            if (isActive.HasValue)
+            {
+                query = query.Where(u => u.IsActive == isActive.Value);
+            }
+
+            IReadOnlyList<User> result = query.OrderBy(u => u.FullName).ToList();
+            return Task.FromResult(result);
+        }
+
         public Task<User?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult(Users.FirstOrDefault(u => u.Id == id));
 
@@ -283,6 +304,9 @@ public sealed class AuthServiceTests
 
         public Task<bool> ExistsByNormalizedEmailAsync(string normalizedEmail, CancellationToken cancellationToken = default) =>
             Task.FromResult(Users.Any(u => u.NormalizedEmail == normalizedEmail));
+
+        public Task<int> CountActiveByRoleAsync(UserRole role, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Users.Count(u => u.Role == role && u.IsActive));
 
         public Task AddAsync(User user, CancellationToken cancellationToken = default)
         {

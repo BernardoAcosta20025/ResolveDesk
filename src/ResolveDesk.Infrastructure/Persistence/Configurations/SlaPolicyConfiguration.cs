@@ -9,7 +9,12 @@ public class SlaPolicyConfiguration : IEntityTypeConfiguration<SlaPolicy>
 {
     public void Configure(EntityTypeBuilder<SlaPolicy> builder)
     {
-        builder.ToTable("sla_policies");
+        builder.ToTable("sla_policies", t =>
+        {
+            t.HasCheckConstraint("CK_sla_policies_first_response_positive", "\"FirstResponseMinutes\" > 0");
+            t.HasCheckConstraint("CK_sla_policies_resolution_positive", "\"ResolutionMinutes\" > 0");
+            t.HasCheckConstraint("CK_sla_policies_resolution_gte_first_response", "\"ResolutionMinutes\" >= \"FirstResponseMinutes\"");
+        });
         builder.HasKey(s => s.Id);
 
         builder.Property(s => s.Priority).IsRequired();

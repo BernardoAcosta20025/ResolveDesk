@@ -12,7 +12,11 @@ public class CategoryConfiguration : IEntityTypeConfiguration<Category>
         builder.HasKey(c => c.Id);
 
         builder.Property(c => c.Name).IsRequired().HasMaxLength(100);
-        builder.HasIndex(c => c.Name).IsUnique();
+        builder.Property(c => c.NormalizedName)
+            .IsRequired()
+            .HasMaxLength(100)
+            .HasComputedColumnSql("lower(btrim(\"Name\"))", stored: true);
+        builder.HasIndex(c => c.NormalizedName).IsUnique();
         builder.Property(c => c.Description).HasMaxLength(300);
         builder.Property(c => c.IsActive).IsRequired();
 
