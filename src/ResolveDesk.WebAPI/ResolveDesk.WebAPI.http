@@ -50,3 +50,121 @@ Accept: application/json
 {
   "refreshToken": "{{refresh.response.body.refreshToken}}"
 }
+
+### ============================================================
+### Issue #7 - Catálogos, Usuarios/Roles y Políticas de SLA
+### ============================================================
+
+### Admin Login
+# @name adminLogin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "admin@resolvedesk.local",
+  "password": "Admin1234!"
+}
+
+### Categories - List All (including inactive)
+GET {{baseUrl}}/api/categories?includeInactive=true
+Authorization: Bearer {{adminLogin.response.body.accessToken}}
+Accept: application/json
+
+### Categories - Create
+# @name createCategory
+POST {{baseUrl}}/api/categories
+Authorization: Bearer {{adminLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "name": "Infraestructura Cloud",
+  "description": "Incidentes de servidores, contenedores y despliegues."
+}
+
+### Categories - Update
+PUT {{baseUrl}}/api/categories/{{createCategory.response.body.id}}
+Authorization: Bearer {{adminLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "name": "Infraestructura y Cloud",
+  "description": "Incidentes de servidores, redes, contenedores y despliegues."
+}
+
+### Categories - Update Status
+PATCH {{baseUrl}}/api/categories/{{createCategory.response.body.id}}/status
+Authorization: Bearer {{adminLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "isActive": false
+}
+
+### Users - List All
+GET {{baseUrl}}/api/users
+Authorization: Bearer {{adminLogin.response.body.accessToken}}
+Accept: application/json
+
+### Users - Create Agent
+# @name createAgent
+POST {{baseUrl}}/api/users
+Authorization: Bearer {{adminLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "fullName": "Agente Demo",
+  "email": "agente.demo@resolvedesk.local",
+  "password": "Password123!",
+  "role": "Agente"
+}
+
+### Users - Update Role
+PATCH {{baseUrl}}/api/users/{{createAgent.response.body.id}}/role
+Authorization: Bearer {{adminLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "role": "Administrador"
+}
+
+### Users - Deactivate
+PATCH {{baseUrl}}/api/users/{{createAgent.response.body.id}}/status
+Authorization: Bearer {{adminLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "isActive": false
+}
+
+### SLA Policies - List All
+GET {{baseUrl}}/api/sla-policies
+Authorization: Bearer {{adminLogin.response.body.accessToken}}
+Accept: application/json
+
+### SLA Policies - Update Times
+PUT {{baseUrl}}/api/sla-policies/1
+Authorization: Bearer {{adminLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "firstResponseMinutes": 180,
+  "resolutionMinutes": 2400
+}
+
+### SLA Policies - Update Status
+PATCH {{baseUrl}}/api/sla-policies/1/status
+Authorization: Bearer {{adminLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "isActive": false
+}
