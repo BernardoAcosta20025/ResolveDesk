@@ -43,9 +43,16 @@ namespace ResolveDesk.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasComputedColumnSql("lower(btrim(\"Name\"))", true);
+
                     b.HasKey("Id");
 
-                    b.HasIndex("Name")
+                    b.HasIndex("NormalizedName")
                         .IsUnique();
 
                     b.ToTable("categories", (string)null);
@@ -56,28 +63,32 @@ namespace ResolveDesk.Infrastructure.Persistence.Migrations
                             Id = 1,
                             Description = "Fallas de hardware, software y red.",
                             IsActive = true,
-                            Name = "Soporte Técnico"
+                            Name = "Soporte Técnico",
+                            NormalizedName = ""
                         },
                         new
                         {
                             Id = 2,
                             Description = "Altas, bajas y restablecimiento de contraseñas.",
                             IsActive = true,
-                            Name = "Accesos y Cuentas"
+                            Name = "Accesos y Cuentas",
+                            NormalizedName = ""
                         },
                         new
                         {
                             Id = 3,
                             Description = "Consultas de pagos, licencias y suscripciones.",
                             IsActive = true,
-                            Name = "Facturación y Licencias"
+                            Name = "Facturación y Licencias",
+                            NormalizedName = ""
                         },
                         new
                         {
                             Id = 4,
                             Description = "Solicitudes operativas generales.",
                             IsActive = true,
-                            Name = "General"
+                            Name = "General",
+                            NormalizedName = ""
                         });
                 });
 
@@ -145,7 +156,14 @@ namespace ResolveDesk.Infrastructure.Persistence.Migrations
                     b.HasIndex("Priority")
                         .IsUnique();
 
-                    b.ToTable("sla_policies", (string)null);
+                    b.ToTable("sla_policies", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_sla_policies_first_response_positive", "\"FirstResponseMinutes\" > 0");
+
+                            t.HasCheckConstraint("CK_sla_policies_resolution_gte_first_response", "\"ResolutionMinutes\" >= \"FirstResponseMinutes\"");
+
+                            t.HasCheckConstraint("CK_sla_policies_resolution_positive", "\"ResolutionMinutes\" > 0");
+                        });
 
                     b.HasData(
                         new
@@ -421,6 +439,8 @@ namespace ResolveDesk.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("NormalizedEmail")
                         .IsUnique();
+
+                    b.HasIndex("Role", "IsActive");
 
                     b.ToTable("users", (string)null);
                 });

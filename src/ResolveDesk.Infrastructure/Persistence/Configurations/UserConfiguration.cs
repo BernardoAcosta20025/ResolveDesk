@@ -21,6 +21,7 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.PasswordHash).IsRequired().HasMaxLength(500);
         builder.Property(u => u.Role).IsRequired();
         builder.Property(u => u.IsActive).IsRequired();
+        builder.HasIndex(u => new { u.Role, u.IsActive });
         builder.Property(u => u.CreatedAtUtc).IsRequired();
     }
 }
