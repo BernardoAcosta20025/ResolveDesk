@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using ResolveDesk.Domain.Entities;
 
@@ -8,7 +8,14 @@ public class TicketConfiguration : IEntityTypeConfiguration<Ticket>
 {
     public void Configure(EntityTypeBuilder<Ticket> builder)
     {
-        builder.ToTable("tickets");
+        builder.ToTable("tickets", t =>
+        {
+            t.HasCheckConstraint("CK_tickets_status_range", "\"Status\" BETWEEN 1 AND 6");
+            t.HasCheckConstraint("CK_tickets_priority_range", "\"Priority\" BETWEEN 1 AND 4");
+            t.HasCheckConstraint("CK_tickets_folio_not_blank", "btrim(\"Folio\") <> ''");
+            t.HasCheckConstraint("CK_tickets_title_not_blank", "btrim(\"Title\") <> ''");
+            t.HasCheckConstraint("CK_tickets_description_not_blank", "btrim(\"Description\") <> ''");
+        });
         builder.HasKey(t => t.Id);
 
         builder.Property(t => t.Folio).IsRequired().HasMaxLength(20);
@@ -46,5 +53,8 @@ public class TicketConfiguration : IEntityTypeConfiguration<Ticket>
         builder.HasIndex(t => t.Status);
         builder.HasIndex(t => t.Priority);
         builder.HasIndex(t => t.SlaDueAtUtc);
+        builder.HasIndex(t => t.CreatedAtUtc);
+        builder.HasIndex(t => new { t.Status, t.CreatedAtUtc });
+        builder.HasIndex(t => new { t.AssignedAgentId, t.Status });
     }
 }

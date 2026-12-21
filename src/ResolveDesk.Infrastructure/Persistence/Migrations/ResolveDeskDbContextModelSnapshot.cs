@@ -267,9 +267,9 @@ namespace ResolveDesk.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AssignedAgentId");
-
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("CreatedAtUtc");
 
                     b.HasIndex("Folio")
                         .IsUnique();
@@ -282,7 +282,22 @@ namespace ResolveDesk.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("Status");
 
-                    b.ToTable("tickets", (string)null);
+                    b.HasIndex("AssignedAgentId", "Status");
+
+                    b.HasIndex("Status", "CreatedAtUtc");
+
+                    b.ToTable("tickets", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_tickets_description_not_blank", "btrim(\"Description\") <> ''");
+
+                            t.HasCheckConstraint("CK_tickets_folio_not_blank", "btrim(\"Folio\") <> ''");
+
+                            t.HasCheckConstraint("CK_tickets_priority_range", "\"Priority\" BETWEEN 1 AND 4");
+
+                            t.HasCheckConstraint("CK_tickets_status_range", "\"Status\" BETWEEN 1 AND 6");
+
+                            t.HasCheckConstraint("CK_tickets_title_not_blank", "btrim(\"Title\") <> ''");
+                        });
                 });
 
             modelBuilder.Entity("ResolveDesk.Domain.Entities.TicketAttachment", b =>
@@ -393,9 +408,12 @@ namespace ResolveDesk.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ChangedById");
 
-                    b.HasIndex("TicketId");
+                    b.HasIndex("TicketId", "ChangedAtUtc");
 
-                    b.ToTable("ticket_history", (string)null);
+                    b.ToTable("ticket_history", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ticket_history_field_name_not_blank", "btrim(\"FieldName\") <> ''");
+                        });
                 });
 
             modelBuilder.Entity("ResolveDesk.Domain.Entities.User", b =>
@@ -443,6 +461,24 @@ namespace ResolveDesk.Infrastructure.Persistence.Migrations
                     b.HasIndex("Role", "IsActive");
 
                     b.ToTable("users", (string)null);
+                });
+
+            modelBuilder.Entity("ResolveDesk.Infrastructure.Persistence.Entities.TicketFolioCounter", b =>
+                {
+                    b.Property<int>("Year")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("LastSequence")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Year");
+
+                    b.ToTable("ticket_folio_counters", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ticket_folio_counters_last_sequence_non_negative", "\"LastSequence\" >= 0");
+
+                            t.HasCheckConstraint("CK_ticket_folio_counters_year_range", "\"Year\" >= 2000 AND \"Year\" <= 9999");
+                        });
                 });
 
             modelBuilder.Entity("ResolveDesk.Domain.Entities.RefreshToken", b =>

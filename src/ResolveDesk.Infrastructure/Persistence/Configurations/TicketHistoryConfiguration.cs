@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using ResolveDesk.Domain.Entities;
 
@@ -8,7 +8,10 @@ public class TicketHistoryConfiguration : IEntityTypeConfiguration<TicketHistory
 {
     public void Configure(EntityTypeBuilder<TicketHistory> builder)
     {
-        builder.ToTable("ticket_history");
+        builder.ToTable("ticket_history", t =>
+        {
+            t.HasCheckConstraint("CK_ticket_history_field_name_not_blank", "btrim(\"FieldName\") <> ''");
+        });
         builder.HasKey(th => th.Id);
 
         builder.Property(th => th.FieldName).IsRequired().HasMaxLength(100);
@@ -25,5 +28,7 @@ public class TicketHistoryConfiguration : IEntityTypeConfiguration<TicketHistory
             .WithMany()
             .HasForeignKey(th => th.ChangedById)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(th => new { th.TicketId, th.ChangedAtUtc });
     }
 }
