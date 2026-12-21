@@ -12,6 +12,7 @@ public static class DependencyInjection
         services.AddScoped<ICategoryService, CategoryService>();
         services.AddScoped<IUserAdminService, UserAdminService>();
         services.AddScoped<ISlaPolicyService, SlaPolicyService>();
+        services.AddScoped<ITicketService, TicketService>();
 
         return services;
     }
