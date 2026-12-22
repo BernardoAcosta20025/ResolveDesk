@@ -335,11 +335,25 @@ namespace ResolveDesk.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TicketId");
+                    b.HasIndex("StoragePath")
+                        .IsUnique()
+                        .HasDatabaseName("IX_ticket_attachments_StoragePath");
 
                     b.HasIndex("UploadedById");
 
-                    b.ToTable("ticket_attachments", (string)null);
+                    b.HasIndex("TicketId", "UploadedAtUtc")
+                        .HasDatabaseName("IX_ticket_attachments_TicketId_UploadedAtUtc");
+
+                    b.ToTable("ticket_attachments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ticket_attachments_content_type_not_blank", "btrim(\"ContentType\") <> ''");
+
+                            t.HasCheckConstraint("CK_ticket_attachments_file_name_not_blank", "btrim(\"FileName\") <> ''");
+
+                            t.HasCheckConstraint("CK_ticket_attachments_size_bytes_range", "\"SizeBytes\" > 0 AND \"SizeBytes\" <= 5242880");
+
+                            t.HasCheckConstraint("CK_ticket_attachments_storage_path_not_blank", "btrim(\"StoragePath\") <> ''");
+                        });
                 });
 
             modelBuilder.Entity("ResolveDesk.Domain.Entities.TicketComment", b =>
@@ -371,9 +385,16 @@ namespace ResolveDesk.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AuthorId");
 
-                    b.HasIndex("TicketId");
+                    b.HasIndex("TicketId", "CreatedAtUtc")
+                        .HasDatabaseName("IX_ticket_comments_TicketId_CreatedAtUtc");
 
-                    b.ToTable("ticket_comments", (string)null);
+                    b.HasIndex("TicketId", "IsInternalNote", "CreatedAtUtc")
+                        .HasDatabaseName("IX_ticket_comments_TicketId_IsInternalNote_CreatedAtUtc");
+
+                    b.ToTable("ticket_comments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ticket_comments_body_not_blank", "btrim(\"Body\") <> ''");
+                        });
                 });
 
             modelBuilder.Entity("ResolveDesk.Domain.Entities.TicketHistory", b =>

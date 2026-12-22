@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using ResolveDesk.Domain.Entities;
 
@@ -8,7 +8,10 @@ public class TicketCommentConfiguration : IEntityTypeConfiguration<TicketComment
 {
     public void Configure(EntityTypeBuilder<TicketComment> builder)
     {
-        builder.ToTable("ticket_comments");
+        builder.ToTable("ticket_comments", t =>
+        {
+            t.HasCheckConstraint("CK_ticket_comments_body_not_blank", "btrim(\"Body\") <> ''");
+        });
         builder.HasKey(tc => tc.Id);
 
         builder.Property(tc => tc.Body).IsRequired().HasMaxLength(3000);
@@ -24,5 +27,11 @@ public class TicketCommentConfiguration : IEntityTypeConfiguration<TicketComment
             .WithMany()
             .HasForeignKey(tc => tc.AuthorId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(tc => new { tc.TicketId, tc.CreatedAtUtc })
+            .HasDatabaseName("IX_ticket_comments_TicketId_CreatedAtUtc");
+
+        builder.HasIndex(tc => new { tc.TicketId, tc.IsInternalNote, tc.CreatedAtUtc })
+            .HasDatabaseName("IX_ticket_comments_TicketId_IsInternalNote_CreatedAtUtc");
     }
 }

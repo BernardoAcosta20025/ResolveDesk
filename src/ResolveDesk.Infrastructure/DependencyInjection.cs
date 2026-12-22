@@ -6,6 +6,7 @@ using ResolveDesk.Infrastructure.Persistence;
 using ResolveDesk.Infrastructure.Persistence.Repositories;
 using ResolveDesk.Infrastructure.Persistence.Seeding;
 using ResolveDesk.Infrastructure.Security;
+using ResolveDesk.Infrastructure.Storage;
 
 namespace ResolveDesk.Infrastructure;
 
@@ -23,14 +24,18 @@ public static class DependencyInjection
 
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.Configure<SeedAdminOptions>(configuration.GetSection(SeedAdminOptions.SectionName));
+        services.AddOptions<FileStorageOptions>().BindConfiguration(FileStorageOptions.SectionName);
         services.AddSingleton<IPasswordHasher, BCryptPasswordHasher>();
         services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
+        services.AddSingleton<IFileStorageService, LocalFileStorageService>();
 
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
         services.AddScoped<ICategoryRepository, CategoryRepository>();
         services.AddScoped<ISlaPolicyRepository, SlaPolicyRepository>();
         services.AddScoped<ITicketRepository, TicketRepository>();
+        services.AddScoped<ITicketCommentRepository, TicketCommentRepository>();
+        services.AddScoped<ITicketAttachmentRepository, TicketAttachmentRepository>();
         services.AddScoped<ITicketFolioGenerator, TicketFolioGenerator>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IAdminSeeder, AdminSeeder>();

@@ -334,3 +334,140 @@ Accept: application/json
 GET {{baseUrl}}/api/tickets/{{createTicket.response.body.id}}/history
 Authorization: Bearer {{ticketAdminLogin.response.body.accessToken}}
 Accept: application/json
+
+### ============================================================
+### Issue #9 - Comentarios, Notas Internas (RF-10) y Adjuntos (RF-11)
+### ============================================================
+
+### Issue #9 - Requester Login
+# @name issue9RequesterLogin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "demo@resolvedesk.local",
+  "password": "Password123!"
+}
+
+### Issue #9 - Admin Login
+# @name issue9AdminLogin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "admin@resolvedesk.local",
+  "password": "Admin1234!"
+}
+
+### Issue #9 - Create Open Ticket (as Solicitante)
+# @name issue9Ticket
+POST {{baseUrl}}/api/tickets
+Authorization: Bearer {{issue9RequesterLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "title": "Falla intermitente en acceso a correo corporativo",
+  "description": "Al enviar mensajes con adjuntos se desconecta la sesión y solicita reautenticación.",
+  "categoryId": 1,
+  "priority": "Media"
+}
+
+### Comments - Create Public Comment (as Solicitante, expected 201)
+POST {{baseUrl}}/api/tickets/{{issue9Ticket.response.body.id}}/comments
+Authorization: Bearer {{issue9RequesterLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "body": "Adjunto detalles adicionales: el problema ocurre en Edge y Chrome desde las 09:00.",
+  "isInternalNote": false
+}
+
+### Comments - Attempt Internal Note (as Solicitante, expected 403 Forbidden)
+POST {{baseUrl}}/api/tickets/{{issue9Ticket.response.body.id}}/comments
+Authorization: Bearer {{issue9RequesterLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "body": "Intento no autorizado de nota interna por solicitante.",
+  "isInternalNote": true
+}
+
+### Comments - Create Internal Note (as Admin, expected 201)
+POST {{baseUrl}}/api/tickets/{{issue9Ticket.response.body.id}}/comments
+Authorization: Bearer {{issue9AdminLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "body": "Nota interna: revisar logs del proxy SMTP y cuota de buzón antes de responder al usuario.",
+  "isInternalNote": true
+}
+
+### Comments - Create Public Comment (as Admin, expected 201, populates FirstResponseAtUtc)
+POST {{baseUrl}}/api/tickets/{{issue9Ticket.response.body.id}}/comments
+Authorization: Bearer {{issue9AdminLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "body": "Estamos revisando tu sesión de correo corporativo; en breve te confirmamos la solución.",
+  "isInternalNote": false
+}
+
+### Issue #9 - Get Ticket Detail (verify FirstResponseAtUtc is populated)
+GET {{baseUrl}}/api/tickets/{{issue9Ticket.response.body.id}}
+Authorization: Bearer {{issue9AdminLogin.response.body.accessToken}}
+Accept: application/json
+
+### Comments - List as Solicitante (expected 200, internal note must NOT appear)
+GET {{baseUrl}}/api/tickets/{{issue9Ticket.response.body.id}}/comments
+Authorization: Bearer {{issue9RequesterLogin.response.body.accessToken}}
+Accept: application/json
+
+### Comments - List as Admin (expected 200, all 3 comments including internal note)
+GET {{baseUrl}}/api/tickets/{{issue9Ticket.response.body.id}}/comments
+Authorization: Bearer {{issue9AdminLogin.response.body.accessToken}}
+Accept: application/json
+
+### Attachments - Upload Valid TXT (as Solicitante, expected 201)
+# @name uploadAttachment
+POST {{baseUrl}}/api/tickets/{{issue9Ticket.response.body.id}}/attachments
+Authorization: Bearer {{issue9RequesterLogin.response.body.accessToken}}
+Content-Type: multipart/form-data; boundary=----ResolveDeskBoundary9
+Accept: application/json
+
+------ResolveDeskBoundary9
+Content-Disposition: form-data; name="file"; filename="diagnostico-correo.txt"
+Content-Type: text/plain
+
+Reporte de diagnostico:
+- Navegador: Edge 130
+- Error: Sesion expirada al adjuntar archivo
+------ResolveDeskBoundary9--
+
+### Attachments - Upload Blocked SVG (as Solicitante, expected 400 Bad Request)
+POST {{baseUrl}}/api/tickets/{{issue9Ticket.response.body.id}}/attachments
+Authorization: Bearer {{issue9RequesterLogin.response.body.accessToken}}
+Content-Type: multipart/form-data; boundary=----ResolveDeskBoundarySvg
+Accept: application/json
+
+------ResolveDeskBoundarySvg
+Content-Disposition: form-data; name="file"; filename="payload.svg"
+Content-Type: image/svg+xml
+
+<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>
+------ResolveDeskBoundarySvg--
+
+### Attachments - List Attachments (expected 200, must NOT expose storagePath)
+GET {{baseUrl}}/api/tickets/{{issue9Ticket.response.body.id}}/attachments
+Authorization: Bearer {{issue9RequesterLogin.response.body.accessToken}}
+Accept: application/json
+
+### Attachments - Download Uploaded Attachment (expected 200, Content-Disposition: attachment & X-Content-Type-Options: nosniff)
+GET {{baseUrl}}/api/tickets/{{issue9Ticket.response.body.id}}/attachments/{{uploadAttachment.response.body.id}}/download
+Authorization: Bearer {{issue9RequesterLogin.response.body.accessToken}}
