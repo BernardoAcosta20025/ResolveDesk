@@ -134,6 +134,11 @@ public sealed class SlaPolicyServiceTests
 
         public Task<SlaPolicy?> GetByIdAsync(int id, CancellationToken cancellationToken = default) =>
             Task.FromResult(Policies.FirstOrDefault(p => p.Id == id));
+
+        public Task<SlaPolicy?> GetActiveByPriorityAsync(
+            TicketPriority priority,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Policies.FirstOrDefault(p => p.Priority == priority && p.IsActive));
     }
 
     private sealed class FakeUnitOfWork : IUnitOfWork
@@ -145,5 +150,15 @@ public sealed class SlaPolicyServiceTests
             SaveChangesCallCount++;
             return Task.FromResult(1);
         }
+
+        public Task ExecuteInTransactionAsync(
+            Func<CancellationToken, Task> action,
+            CancellationToken cancellationToken = default) =>
+            action(cancellationToken);
+
+        public Task<TResult> ExecuteInTransactionAsync<TResult>(
+            Func<CancellationToken, Task<TResult>> action,
+            CancellationToken cancellationToken = default) =>
+            action(cancellationToken);
     }
 }

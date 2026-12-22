@@ -168,3 +168,169 @@ Accept: application/json
 {
   "isActive": false
 }
+
+### ============================================================
+### Issue #8 - Ciclo de Vida de Tickets, Concurrencia 409 y Bitácora
+### ============================================================
+
+### Tickets - Requester Login
+# @name ticketRequesterLogin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "demo@resolvedesk.local",
+  "password": "Password123!"
+}
+
+### Tickets - Admin Login
+# @name ticketAdminLogin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "admin@resolvedesk.local",
+  "password": "Admin1234!"
+}
+
+### Tickets - Create (as Solicitante)
+# @name createTicket
+POST {{baseUrl}}/api/tickets
+Authorization: Bearer {{ticketRequesterLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "title": "Error al conectar VPN corporativa",
+  "description": "Al intentar autenticar la VPN aparece error de certificado expirado.",
+  "categoryId": 1,
+  "priority": "Alta"
+}
+
+### Tickets - List Paged (as Solicitante)
+GET {{baseUrl}}/api/tickets?page=1&pageSize=20
+Authorization: Bearer {{ticketRequesterLogin.response.body.accessToken}}
+Accept: application/json
+
+### Tickets - Get Detail by Id
+GET {{baseUrl}}/api/tickets/{{createTicket.response.body.id}}
+Authorization: Bearer {{ticketRequesterLogin.response.body.accessToken}}
+Accept: application/json
+
+### Tickets - Get Detail by Folio
+GET {{baseUrl}}/api/tickets/by-folio/{{createTicket.response.body.folio}}
+Authorization: Bearer {{ticketRequesterLogin.response.body.accessToken}}
+Accept: application/json
+
+### Tickets - Get Initial History
+GET {{baseUrl}}/api/tickets/{{createTicket.response.body.id}}/history
+Authorization: Bearer {{ticketRequesterLogin.response.body.accessToken}}
+Accept: application/json
+
+### Tickets - Update in Nuevo (as Solicitante)
+# @name updateTicket
+PUT {{baseUrl}}/api/tickets/{{createTicket.response.body.id}}
+Authorization: Bearer {{ticketRequesterLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "title": "Error al conectar VPN corporativa desde oficina remota",
+  "description": "Al intentar autenticar la VPN aparece error de certificado expirado en Windows 11.",
+  "categoryId": 1,
+  "priority": "Critica",
+  "rowVersion": {{createTicket.response.body.rowVersion}}
+}
+
+### Tickets - Optimistic Concurrency Conflict (Expected 409 Conflict with stale rowVersion)
+PUT {{baseUrl}}/api/tickets/{{createTicket.response.body.id}}
+Authorization: Bearer {{ticketRequesterLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "title": "Intento con versión obsoleta",
+  "description": "Debe fallar con 409 Conflict por RowVersion desactualizado.",
+  "categoryId": 1,
+  "priority": "Media",
+  "rowVersion": {{createTicket.response.body.rowVersion}}
+}
+
+### Tickets - Assign (as Admin -> transitions Nuevo to Asignado)
+# @name assignTicket
+PATCH {{baseUrl}}/api/tickets/{{createTicket.response.body.id}}/assign
+Authorization: Bearer {{ticketAdminLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "agentId": "{{ticketAdminLogin.response.body.user.id}}",
+  "rowVersion": {{updateTicket.response.body.rowVersion}}
+}
+
+### Tickets - Status: Asignado -> EnProgreso (as Admin)
+# @name statusEnProgreso
+PATCH {{baseUrl}}/api/tickets/{{createTicket.response.body.id}}/status
+Authorization: Bearer {{ticketAdminLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "targetStatus": "EnProgreso",
+  "rowVersion": {{assignTicket.response.body.rowVersion}}
+}
+
+### Tickets - Status: EnProgreso -> EnEsperaCliente (as Admin, pauses SLA)
+# @name statusEnEsperaCliente
+PATCH {{baseUrl}}/api/tickets/{{createTicket.response.body.id}}/status
+Authorization: Bearer {{ticketAdminLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "targetStatus": "EnEsperaCliente",
+  "rowVersion": {{statusEnProgreso.response.body.rowVersion}}
+}
+
+### Tickets - Status: EnEsperaCliente -> EnProgreso (as Solicitante owner, resumes SLA)
+# @name statusReanudarEnProgreso
+PATCH {{baseUrl}}/api/tickets/{{createTicket.response.body.id}}/status
+Authorization: Bearer {{ticketRequesterLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "targetStatus": "EnProgreso",
+  "rowVersion": {{statusEnEsperaCliente.response.body.rowVersion}}
+}
+
+### Tickets - Status: EnProgreso -> Resuelto (as Admin)
+# @name statusResuelto
+PATCH {{baseUrl}}/api/tickets/{{createTicket.response.body.id}}/status
+Authorization: Bearer {{ticketAdminLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "targetStatus": "Resuelto",
+  "rowVersion": {{statusReanudarEnProgreso.response.body.rowVersion}}
+}
+
+### Tickets - Status: Resuelto -> Cerrado (as Solicitante owner)
+# @name statusCerrado
+PATCH {{baseUrl}}/api/tickets/{{createTicket.response.body.id}}/status
+Authorization: Bearer {{ticketRequesterLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "targetStatus": "Cerrado",
+  "rowVersion": {{statusResuelto.response.body.rowVersion}}
+}
+
+### Tickets - Final Audit History (full lifecycle)
+GET {{baseUrl}}/api/tickets/{{createTicket.response.body.id}}/history
+Authorization: Bearer {{ticketAdminLogin.response.body.accessToken}}
+Accept: application/json
