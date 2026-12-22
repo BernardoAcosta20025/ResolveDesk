@@ -95,11 +95,42 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 "https://tools.ietf.org/html/rfc9110#section-15.5.2",
                 exception.Message),
 
+            PayloadTooLargeException => (
+                StatusCodes.Status413PayloadTooLarge,
+                "Archivo demasiado grande",
+                "https://tools.ietf.org/html/rfc9110#section-15.5.14",
+                exception.Message),
+
             BusinessRuleException or DomainException => (
                 StatusCodes.Status400BadRequest,
                 "Solicitud inválida",
                 "https://tools.ietf.org/html/rfc9110#section-15.5.1",
                 exception.Message),
+
+            BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge } => (
+                StatusCodes.Status413PayloadTooLarge,
+                "Archivo demasiado grande",
+                "https://tools.ietf.org/html/rfc9110#section-15.5.14",
+                "El archivo enviado excede el tamaño máximo permitido de 5 MB."),
+
+            BadHttpRequestException badHttpRequestException => (
+                StatusCodes.Status400BadRequest,
+                "Solicitud inválida",
+                "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                badHttpRequestException.Message),
+
+            InvalidDataException invalidDataException
+                when invalidDataException.Message.Contains("Multipart body length limit", StringComparison.OrdinalIgnoreCase) => (
+                StatusCodes.Status413PayloadTooLarge,
+                "Archivo demasiado grande",
+                "https://tools.ietf.org/html/rfc9110#section-15.5.14",
+                "El archivo enviado excede el tamaño máximo permitido de 5 MB."),
+
+            InvalidDataException invalidDataException => (
+                StatusCodes.Status400BadRequest,
+                "Solicitud inválida",
+                "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                invalidDataException.Message),
 
             DbUpdateConcurrencyException => (
                 StatusCodes.Status409Conflict,
