@@ -1,4 +1,4 @@
-﻿bin/
+bin/
 obj/
 *.user
 *.suo
@@ -9,3 +9,9 @@ dist/
 .env.*
 !.env.example
 *.log
+
+# Local attachment storage
+uploads/
+storage/
+src/ResolveDesk.WebAPI/uploads/
+src/ResolveDesk.WebAPI/storage/
