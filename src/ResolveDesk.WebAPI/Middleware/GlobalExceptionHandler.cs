@@ -101,6 +101,12 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 "https://tools.ietf.org/html/rfc9110#section-15.5.1",
                 exception.Message),
 
+            DbUpdateConcurrencyException => (
+                StatusCodes.Status409Conflict,
+                "Conflicto de concurrencia",
+                "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+                "El registro fue modificado por otro usuario. Recarga los datos e intenta nuevamente."),
+
             DbUpdateException { InnerException: PostgresException { SqlState: "23505" } } => (
                 StatusCodes.Status409Conflict,
                 "Conflicto de recurso",
