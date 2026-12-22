@@ -11,7 +11,8 @@ dist/
 *.log
 
 # Local attachment storage
-uploads/
-storage/
-src/ResolveDesk.WebAPI/uploads/
-src/ResolveDesk.WebAPI/storage/
+/uploads/
+/storage/
+/src/ResolveDesk.WebAPI/uploads/
+/src/ResolveDesk.WebAPI/storage/
+
