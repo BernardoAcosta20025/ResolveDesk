@@ -15,6 +15,8 @@ public class TicketConfiguration : IEntityTypeConfiguration<Ticket>
             t.HasCheckConstraint("CK_tickets_folio_not_blank", "btrim(\"Folio\") <> ''");
             t.HasCheckConstraint("CK_tickets_title_not_blank", "btrim(\"Title\") <> ''");
             t.HasCheckConstraint("CK_tickets_description_not_blank", "btrim(\"Description\") <> ''");
+            t.HasCheckConstraint("CK_tickets_sla_accumulated_paused_non_negative", "\"SlaAccumulatedPausedSeconds\" >= 0");
+            t.HasCheckConstraint("CK_tickets_sla_paused_only_when_waiting_customer", "\"SlaPausedAtUtc\" IS NULL OR \"Status\" = 4");
         });
         builder.HasKey(t => t.Id);
 
@@ -26,6 +28,9 @@ public class TicketConfiguration : IEntityTypeConfiguration<Ticket>
         builder.Property(t => t.Status).IsRequired();
         builder.Property(t => t.Priority).IsRequired();
         builder.Property(t => t.CreatedAtUtc).IsRequired();
+        builder.Property(t => t.SlaAccumulatedPausedSeconds).IsRequired().HasDefaultValue(0L);
+        builder.Property(t => t.SlaWarningSentAtUtc).HasColumnType("timestamp with time zone");
+        builder.Property(t => t.SlaBreachedAtUtc).HasColumnType("timestamp with time zone");
         builder.Property(t => t.IsSlaBreached).IsRequired().HasDefaultValue(false);
 
         // Concurrencia optimista con la columna de sistema xmin en PostgreSQL
@@ -56,5 +61,8 @@ public class TicketConfiguration : IEntityTypeConfiguration<Ticket>
         builder.HasIndex(t => t.CreatedAtUtc);
         builder.HasIndex(t => new { t.Status, t.CreatedAtUtc });
         builder.HasIndex(t => new { t.AssignedAgentId, t.Status });
+        builder.HasIndex(t => new { t.Status, t.SlaDueAtUtc })
+            .HasDatabaseName("IX_tickets_sla_monitor_active")
+            .HasFilter("\"Status\" IN (1, 2, 3) AND \"SlaPausedAtUtc\" IS NULL AND \"SlaDueAtUtc\" IS NOT NULL AND (\"IsSlaBreached\" = false OR \"SlaWarningSentAtUtc\" IS NULL)");
     }
 }

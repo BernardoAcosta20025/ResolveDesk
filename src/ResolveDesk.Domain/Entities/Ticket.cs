@@ -1,4 +1,4 @@
-﻿using ResolveDesk.Domain.Enums;
+using ResolveDesk.Domain.Enums;
 
 namespace ResolveDesk.Domain.Entities;
 
@@ -28,6 +28,9 @@ public class Ticket
     // Control de SLA y pausas
     public DateTime? SlaDueAtUtc { get; set; }
     public DateTime? SlaPausedAtUtc { get; set; }
+    public long SlaAccumulatedPausedSeconds { get; set; }
+    public DateTime? SlaWarningSentAtUtc { get; set; }
+    public DateTime? SlaBreachedAtUtc { get; set; }
     public bool IsSlaBreached { get; set; }
 
     // Token de concurrencia optimista (mapeado a xmin en PostgreSQL)
