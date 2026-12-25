@@ -33,6 +33,9 @@ public interface ITicketRepository
         Guid ticketId,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<Guid>> GetActiveTicketIdsForSlaMonitoringAsync(
+        CancellationToken cancellationToken = default);
+
     void AddHistoryEntries(IEnumerable<TicketHistory> entries);
 
     void SetOriginalRowVersion(Ticket ticket, uint expectedRowVersion);

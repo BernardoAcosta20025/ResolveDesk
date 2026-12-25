@@ -699,6 +699,25 @@ public sealed class TicketServiceTests
             return Task.FromResult(entries);
         }
 
+        public Task<IReadOnlyList<Guid>> GetActiveTicketIdsForSlaMonitoringAsync(
+            CancellationToken cancellationToken = default)
+        {
+            IReadOnlyList<Guid> ids = Tickets
+                .Where(t =>
+                    (t.Status == TicketStatus.Nuevo
+                        || t.Status == TicketStatus.Asignado
+                        || t.Status == TicketStatus.EnProgreso)
+                    && t.SlaPausedAtUtc is null
+                    && t.SlaDueAtUtc is not null
+                    && (!t.IsSlaBreached || t.SlaWarningSentAtUtc is null))
+                .OrderBy(t => t.SlaDueAtUtc)
+                .ThenBy(t => t.Id)
+                .Select(t => t.Id)
+                .ToList();
+
+            return Task.FromResult(ids);
+        }
+
         public void AddHistoryEntries(IEnumerable<TicketHistory> entries)
         {
             HistoryEntries.AddRange(entries);

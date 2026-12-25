@@ -16,5 +16,10 @@ public sealed record TicketSummaryDto(
     string? AssignedAgentName,
     DateTime CreatedAtUtc,
     DateTime? SlaDueAtUtc,
+    DateTime? SlaPausedAtUtc,
+    long SlaAccumulatedPausedSeconds,
+    DateTime? SlaWarningSentAtUtc,
+    DateTime? SlaBreachedAtUtc,
     bool IsSlaBreached,
+    SlaStatus SlaStatus,
     uint RowVersion);

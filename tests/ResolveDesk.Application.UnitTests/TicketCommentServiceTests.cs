@@ -309,6 +309,9 @@ public sealed class TicketCommentServiceTests
         public Task<IReadOnlyList<TicketHistory>> GetHistoryAsync(Guid ticketId, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<TicketHistory>>([]);
 
+        public Task<IReadOnlyList<Guid>> GetActiveTicketIdsForSlaMonitoringAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Guid>>([]);
+
         public void AddHistoryEntries(IEnumerable<TicketHistory> entries) { }
 
         public void SetOriginalRowVersion(Ticket ticket, uint expectedRowVersion) { }

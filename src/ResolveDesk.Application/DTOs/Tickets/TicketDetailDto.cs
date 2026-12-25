@@ -21,5 +21,9 @@ public sealed record TicketDetailDto(
     DateTime? ClosedAtUtc,
     DateTime? SlaDueAtUtc,
     DateTime? SlaPausedAtUtc,
+    long SlaAccumulatedPausedSeconds,
+    DateTime? SlaWarningSentAtUtc,
+    DateTime? SlaBreachedAtUtc,
     bool IsSlaBreached,
+    SlaStatus SlaStatus,
     uint RowVersion);
