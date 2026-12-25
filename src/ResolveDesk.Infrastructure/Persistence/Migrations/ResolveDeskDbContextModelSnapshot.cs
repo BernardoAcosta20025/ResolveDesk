@@ -251,10 +251,21 @@ namespace ResolveDesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
 
+                    b.Property<long>("SlaAccumulatedPausedSeconds")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
+                    b.Property<DateTime?>("SlaBreachedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime?>("SlaDueAtUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime?>("SlaPausedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("SlaWarningSentAtUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("Status")
@@ -286,6 +297,10 @@ namespace ResolveDesk.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("Status", "CreatedAtUtc");
 
+                    b.HasIndex("Status", "SlaDueAtUtc")
+                        .HasDatabaseName("IX_tickets_sla_monitor_active")
+                        .HasFilter("\"Status\" IN (1, 2, 3) AND \"SlaPausedAtUtc\" IS NULL AND \"SlaDueAtUtc\" IS NOT NULL AND (\"IsSlaBreached\" = false OR \"SlaWarningSentAtUtc\" IS NULL)");
+
                     b.ToTable("tickets", null, t =>
                         {
                             t.HasCheckConstraint("CK_tickets_description_not_blank", "btrim(\"Description\") <> ''");
@@ -293,6 +308,10 @@ namespace ResolveDesk.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_tickets_folio_not_blank", "btrim(\"Folio\") <> ''");
 
                             t.HasCheckConstraint("CK_tickets_priority_range", "\"Priority\" BETWEEN 1 AND 4");
+
+                            t.HasCheckConstraint("CK_tickets_sla_accumulated_paused_non_negative", "\"SlaAccumulatedPausedSeconds\" >= 0");
+
+                            t.HasCheckConstraint("CK_tickets_sla_paused_only_when_waiting_customer", "\"SlaPausedAtUtc\" IS NULL OR \"Status\" = 4");
 
                             t.HasCheckConstraint("CK_tickets_status_range", "\"Status\" BETWEEN 1 AND 6");
 

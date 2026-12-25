@@ -126,6 +126,24 @@ public sealed class TicketRepository : ITicketRepository
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Guid>> GetActiveTicketIdsForSlaMonitoringAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Tickets
+            .AsNoTracking()
+            .Where(t =>
+                (t.Status == TicketStatus.Nuevo
+                    || t.Status == TicketStatus.Asignado
+                    || t.Status == TicketStatus.EnProgreso)
+                && t.SlaPausedAtUtc == null
+                && t.SlaDueAtUtc != null
+                && (!t.IsSlaBreached || t.SlaWarningSentAtUtc == null))
+            .OrderBy(t => t.SlaDueAtUtc)
+            .ThenBy(t => t.Id)
+            .Select(t => t.Id)
+            .ToListAsync(cancellationToken);
+    }
+
     public void AddHistoryEntries(IEnumerable<TicketHistory> entries)
     {
         ArgumentNullException.ThrowIfNull(entries);

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using ResolveDesk.Application.Interfaces;
+using ResolveDesk.Domain.Exceptions;
 
 namespace ResolveDesk.Infrastructure.Persistence.Repositories;
 
@@ -12,9 +13,32 @@ public sealed class UnitOfWork : IUnitOfWork
         _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
     }
 
-    public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    public async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        return _dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            return await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            foreach (var entry in ex.Entries)
+            {
+                entry.State = EntityState.Detached;
+            }
+
+            throw new ConflictException(
+                "El registro fue modificado por otro usuario o proceso. Recarga los datos e intenta nuevamente.",
+                ex);
+        }
+        catch (DbUpdateException ex)
+        {
+            foreach (var entry in ex.Entries)
+            {
+                entry.State = EntityState.Detached;
+            }
+
+            throw;
+        }
     }
 
     public async Task ExecuteInTransactionAsync(

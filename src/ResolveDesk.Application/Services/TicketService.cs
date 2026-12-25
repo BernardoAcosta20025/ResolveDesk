@@ -1,6 +1,7 @@
 using ResolveDesk.Application.DTOs.Common;
 using ResolveDesk.Application.DTOs.Tickets;
 using ResolveDesk.Application.Interfaces;
+using ResolveDesk.Application.Options;
 using ResolveDesk.Domain.Entities;
 using ResolveDesk.Domain.Enums;
 using ResolveDesk.Domain.Exceptions;
@@ -22,6 +23,7 @@ public sealed class TicketService : ITicketService
     private readonly ICategoryRepository _categoryRepository;
     private readonly ISlaPolicyRepository _slaPolicyRepository;
     private readonly IUserRepository _userRepository;
+    private readonly SlaMonitorOptions _slaMonitorOptions;
 
     public TicketService(
         TimeProvider timeProvider,
@@ -30,7 +32,8 @@ public sealed class TicketService : ITicketService
         ITicketRepository ticketRepository,
         ICategoryRepository categoryRepository,
         ISlaPolicyRepository slaPolicyRepository,
-        IUserRepository userRepository)
+        IUserRepository userRepository,
+        SlaMonitorOptions? slaMonitorOptions = null)
     {
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
@@ -39,6 +42,7 @@ public sealed class TicketService : ITicketService
         _categoryRepository = categoryRepository ?? throw new ArgumentNullException(nameof(categoryRepository));
         _slaPolicyRepository = slaPolicyRepository ?? throw new ArgumentNullException(nameof(slaPolicyRepository));
         _userRepository = userRepository ?? throw new ArgumentNullException(nameof(userRepository));
+        _slaMonitorOptions = slaMonitorOptions ?? new SlaMonitorOptions();
     }
 
     public async Task<TicketDetailDto> CreateAsync(
@@ -139,7 +143,8 @@ public sealed class TicketService : ITicketService
             ? 0
             : (int)Math.Ceiling(totalCount / (double)pageSize);
 
-        var dtos = items.Select(ToSummaryDto).ToList();
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var dtos = items.Select(item => ToSummaryDto(item, now)).ToList();
         return new PagedResult<TicketSummaryDto>(dtos, page, pageSize, totalCount, totalPages);
     }
 
@@ -304,10 +309,27 @@ public sealed class TicketService : ITicketService
             {
                 var slaPolicy = await _slaPolicyRepository.GetActiveByPriorityAsync(request.Priority, cancellationToken);
                 ticket.SlaDueAtUtc = slaPolicy is not null
-                    ? ticket.CreatedAtUtc.AddMinutes(slaPolicy.ResolutionMinutes)
+                    ? ticket.CreatedAtUtc
+                        .AddMinutes(slaPolicy.ResolutionMinutes)
+                        .AddSeconds(ticket.SlaAccumulatedPausedSeconds)
                     : null;
-                ticket.IsSlaBreached = ticket.SlaDueAtUtc.HasValue
-                    && (ticket.SlaPausedAtUtc ?? now) > ticket.SlaDueAtUtc.Value;
+
+                var effectiveNow = ticket.SlaPausedAtUtc ?? now;
+                if (!ticket.IsSlaBreached
+                    && ticket.SlaDueAtUtc.HasValue
+                    && effectiveNow > ticket.SlaDueAtUtc.Value)
+                {
+                    ticket.IsSlaBreached = true;
+                    ticket.SlaBreachedAtUtc ??= effectiveNow;
+                }
+
+                if (!ticket.IsSlaBreached
+                    && ticket.SlaWarningSentAtUtc.HasValue
+                    && (!ticket.SlaDueAtUtc.HasValue
+                        || SlaCalculator.CalculateConsumedPercentage(ticket, now) < _slaMonitorOptions.WarningThresholdPercent))
+                {
+                    ticket.SlaWarningSentAtUtc = null;
+                }
             }
         }
 
@@ -466,9 +488,16 @@ public sealed class TicketService : ITicketService
         else if (previousStatus == TicketStatus.EnEsperaCliente && ticket.SlaPausedAtUtc.HasValue)
         {
             var pausedDuration = now - ticket.SlaPausedAtUtc.Value;
-            if (ticket.SlaDueAtUtc.HasValue && pausedDuration > TimeSpan.Zero)
+            if (pausedDuration > TimeSpan.Zero)
             {
-                ticket.SlaDueAtUtc = ticket.SlaDueAtUtc.Value.Add(pausedDuration);
+                if (ticket.SlaDueAtUtc.HasValue)
+                {
+                    ticket.SlaDueAtUtc = ticket.SlaDueAtUtc.Value.Add(pausedDuration);
+                }
+
+                ticket.SlaAccumulatedPausedSeconds += SlaCalculator.CalculatePausedSeconds(
+                    ticket.SlaPausedAtUtc.Value,
+                    now);
             }
 
             ticket.SlaPausedAtUtc = null;
@@ -485,6 +514,22 @@ public sealed class TicketService : ITicketService
         }
         else if (previousStatus == TicketStatus.Resuelto && targetStatus == TicketStatus.EnProgreso)
         {
+            if (ticket.ResolvedAtUtc.HasValue)
+            {
+                var resolvedDuration = now - ticket.ResolvedAtUtc.Value;
+                if (resolvedDuration > TimeSpan.Zero)
+                {
+                    if (ticket.SlaDueAtUtc.HasValue)
+                    {
+                        ticket.SlaDueAtUtc = ticket.SlaDueAtUtc.Value.Add(resolvedDuration);
+                    }
+
+                    ticket.SlaAccumulatedPausedSeconds += SlaCalculator.CalculatePausedSeconds(
+                        ticket.ResolvedAtUtc.Value,
+                        now);
+                }
+            }
+
             ticket.ResolvedAtUtc = null;
         }
 
@@ -493,9 +538,14 @@ public sealed class TicketService : ITicketService
             ticket.ClosedAtUtc = now;
         }
 
-        if (ticket.SlaDueAtUtc.HasValue && now > ticket.SlaDueAtUtc.Value)
+        var breachEvaluationTime = targetStatus == TicketStatus.Cerrado && ticket.ResolvedAtUtc.HasValue
+            ? ticket.ResolvedAtUtc.Value
+            : now;
+
+        if (ticket.SlaDueAtUtc.HasValue && breachEvaluationTime > ticket.SlaDueAtUtc.Value)
         {
             ticket.IsSlaBreached = true;
+            ticket.SlaBreachedAtUtc ??= breachEvaluationTime;
         }
 
         ticket.Status = targetStatus;
@@ -616,7 +666,7 @@ public sealed class TicketService : ITicketService
         return value[..MaxHistoryValueLength];
     }
 
-    private static TicketSummaryDto ToSummaryDto(Ticket ticket) =>
+    private TicketSummaryDto ToSummaryDto(Ticket ticket, DateTime utcNow) =>
         new(
             ticket.Id,
             ticket.Folio,
@@ -631,17 +681,22 @@ public sealed class TicketService : ITicketService
             ticket.AssignedAgent?.FullName,
             ticket.CreatedAtUtc,
             ticket.SlaDueAtUtc,
+            ticket.SlaPausedAtUtc,
+            ticket.SlaAccumulatedPausedSeconds,
+            ticket.SlaWarningSentAtUtc,
+            ticket.SlaBreachedAtUtc,
             ticket.IsSlaBreached,
+            SlaCalculator.EvaluateStatus(ticket, utcNow, _slaMonitorOptions.WarningThresholdPercent),
             ticket.RowVersion);
 
-    private static TicketDetailDto ToDetailDto(Ticket ticket) =>
+    private TicketDetailDto ToDetailDto(Ticket ticket) =>
         ToDetailDto(
             ticket,
             ticket.Category?.Name ?? string.Empty,
             ticket.Requester?.FullName ?? string.Empty,
             ticket.AssignedAgent?.FullName);
 
-    private static TicketDetailDto ToDetailDto(
+    private TicketDetailDto ToDetailDto(
         Ticket ticket,
         string categoryName,
         string requesterName,
@@ -665,6 +720,13 @@ public sealed class TicketService : ITicketService
             ticket.ClosedAtUtc,
             ticket.SlaDueAtUtc,
             ticket.SlaPausedAtUtc,
+            ticket.SlaAccumulatedPausedSeconds,
+            ticket.SlaWarningSentAtUtc,
+            ticket.SlaBreachedAtUtc,
             ticket.IsSlaBreached,
+            SlaCalculator.EvaluateStatus(
+                ticket,
+                _timeProvider.GetUtcNow().UtcDateTime,
+                _slaMonitorOptions.WarningThresholdPercent),
             ticket.RowVersion);
 }

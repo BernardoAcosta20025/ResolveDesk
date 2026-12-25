@@ -468,6 +468,187 @@ public sealed class TicketServiceTests
         Assert.Equal(0, _unitOfWork.SaveChangesCallCount);
     }
 
+    [Fact]
+    public async Task ChangeStatusAsync_PauseAndResumeInEnEsperaCliente_TracksAccumulatedPausedSecondsAndSlaStatus()
+    {
+        var initialSlaDue = _timeProvider.GetUtcNow().UtcDateTime.AddHours(4);
+        var ticket = SeedTicket(
+            _requester,
+            "TCK-2026-0101",
+            "Ticket con seguimiento de pausa",
+            status: TicketStatus.EnProgreso,
+            assignedAgent: _agent,
+            slaDueAtUtc: initialSlaDue,
+            rowVersion: 60);
+
+        var pausedAt = _timeProvider.GetUtcNow().UtcDateTime;
+        var paused = await _sut.ChangeStatusAsync(
+            ticket.Id,
+            new ChangeTicketStatusRequest(TicketStatus.EnEsperaCliente, RowVersion: 60),
+            _agent.Id,
+            UserRole.Agente);
+
+        Assert.Equal(SlaStatus.Paused, paused.SlaStatus);
+        Assert.Equal(pausedAt, paused.SlaPausedAtUtc);
+        Assert.Equal(0L, paused.SlaAccumulatedPausedSeconds);
+
+        _timeProvider.Advance(TimeSpan.FromMinutes(45));
+        ticket.RowVersion = 61;
+
+        var resumed = await _sut.ChangeStatusAsync(
+            ticket.Id,
+            new ChangeTicketStatusRequest(TicketStatus.EnProgreso, RowVersion: 61),
+            _requester.Id,
+            UserRole.Solicitante);
+
+        Assert.Null(resumed.SlaPausedAtUtc);
+        Assert.Equal(2700L, resumed.SlaAccumulatedPausedSeconds);
+        Assert.Equal(initialSlaDue.AddMinutes(45), resumed.SlaDueAtUtc);
+        Assert.False(resumed.IsSlaBreached);
+        Assert.Equal(SlaStatus.OnTrack, resumed.SlaStatus);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ChangePriority_PreservesAccumulatedPausedSecondsAndClearsWarningWhenBelowThreshold()
+    {
+        var createdAt = _timeProvider.GetUtcNow().UtcDateTime;
+        var ticket = SeedTicket(
+            _requester,
+            "TCK-2026-0102",
+            "Ticket en advertencia",
+            status: TicketStatus.EnProgreso,
+            priority: TicketPriority.Critica,
+            assignedAgent: _agent,
+            slaDueAtUtc: createdAt.AddMinutes(120).AddSeconds(1800),
+            rowVersion: 70);
+        ticket.SlaAccumulatedPausedSeconds = 1800; // 30 min pausados previos
+        ticket.SlaWarningSentAtUtc = createdAt.AddMinutes(126); // 96 min activos = 80 %
+
+        // 130 min totales - 30 min pausados = 100 min activos (83.33 % en Crítica, < 80 % en Media)
+        _timeProvider.Advance(TimeSpan.FromMinutes(130));
+
+        var updated = await _sut.UpdateAsync(
+            ticket.Id,
+            new UpdateTicketRequest(
+                ticket.Title,
+                ticket.Description,
+                ticket.CategoryId,
+                TicketPriority.Media,
+                RowVersion: 70),
+            _admin.Id,
+            UserRole.Administrador);
+
+        Assert.Equal(1800L, updated.SlaAccumulatedPausedSeconds);
+        Assert.Equal(createdAt.AddMinutes(1440).AddSeconds(1800), updated.SlaDueAtUtc);
+        Assert.Null(updated.SlaWarningSentAtUtc);
+        Assert.False(updated.IsSlaBreached);
+        Assert.Null(updated.SlaBreachedAtUtc);
+        Assert.Equal(SlaStatus.OnTrack, updated.SlaStatus);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ChangePriorityOnAlreadyBreachedTicket_DoesNotRevertBreachOrClearBreachedTimestamp()
+    {
+        var createdAt = _timeProvider.GetUtcNow().UtcDateTime;
+        var breachedAt = createdAt.AddMinutes(125);
+        var ticket = SeedTicket(
+            _requester,
+            "TCK-2026-0103",
+            "Ticket ya vencido",
+            status: TicketStatus.EnProgreso,
+            priority: TicketPriority.Critica,
+            assignedAgent: _agent,
+            slaDueAtUtc: createdAt.AddMinutes(120).AddSeconds(600),
+            rowVersion: 75);
+        ticket.SlaAccumulatedPausedSeconds = 600;
+        ticket.IsSlaBreached = true;
+        ticket.SlaBreachedAtUtc = breachedAt;
+
+        _timeProvider.Advance(TimeSpan.FromMinutes(140));
+
+        var updated = await _sut.UpdateAsync(
+            ticket.Id,
+            new UpdateTicketRequest(
+                ticket.Title,
+                ticket.Description,
+                ticket.CategoryId,
+                TicketPriority.Baja,
+                RowVersion: 75),
+            _admin.Id,
+            UserRole.Administrador);
+
+        Assert.Equal(createdAt.AddMinutes(2880).AddSeconds(600), updated.SlaDueAtUtc);
+        Assert.True(updated.IsSlaBreached);
+        Assert.Equal(breachedAt, updated.SlaBreachedAtUtc);
+        Assert.Equal(SlaStatus.Breached, updated.SlaStatus);
+    }
+
+    [Fact]
+    public async Task ChangeStatusAsync_CloseAfterSlaDueWhenResolvedOnTime_PreservesCompletedStatusAndNonBreached()
+    {
+        var createdAt = _timeProvider.GetUtcNow().UtcDateTime;
+        var slaDue = createdAt.AddMinutes(120);
+        var ticket = SeedTicket(
+            _requester,
+            "TCK-2026-0104",
+            "Resuelto en tiempo y cerrado después",
+            status: TicketStatus.Resuelto,
+            priority: TicketPriority.Critica,
+            assignedAgent: _agent,
+            slaDueAtUtc: slaDue,
+            rowVersion: 80);
+        ticket.ResolvedAtUtc = createdAt.AddMinutes(90); // Resuelto 30 min antes del límite
+
+        // El cliente confirma el cierre 5 horas después (ya pasado SlaDueAtUtc)
+        _timeProvider.Advance(TimeSpan.FromHours(5));
+
+        var closed = await _sut.ChangeStatusAsync(
+            ticket.Id,
+            new ChangeTicketStatusRequest(TicketStatus.Cerrado, RowVersion: 80),
+            _requester.Id,
+            UserRole.Solicitante);
+
+        Assert.Equal(TicketStatus.Cerrado, closed.Status);
+        Assert.Equal(_timeProvider.GetUtcNow().UtcDateTime, closed.ClosedAtUtc);
+        Assert.False(closed.IsSlaBreached);
+        Assert.Null(closed.SlaBreachedAtUtc);
+        Assert.Equal(SlaStatus.Completed, closed.SlaStatus);
+    }
+
+    [Fact]
+    public async Task ChangeStatusAsync_ReopenFromResueltoToEnProgreso_ShiftsSlaDueAndAccumulatesResolvedTimeWithoutFalseBreach()
+    {
+        var createdAt = _timeProvider.GetUtcNow().UtcDateTime;
+        var initialSlaDue = createdAt.AddMinutes(120);
+        var ticket = SeedTicket(
+            _requester,
+            "TCK-2026-0105",
+            "Ticket resuelto y reabierto",
+            status: TicketStatus.Resuelto,
+            priority: TicketPriority.Critica,
+            assignedAgent: _agent,
+            slaDueAtUtc: initialSlaDue,
+            rowVersion: 90);
+        ticket.ResolvedAtUtc = createdAt.AddMinutes(60); // Quedaban 60 min de SLA al resolver
+
+        // Pasan 180 min en estado Resuelto (reloj en +240 min, superando el SlaDue original)
+        _timeProvider.Advance(TimeSpan.FromMinutes(240));
+
+        var reopened = await _sut.ChangeStatusAsync(
+            ticket.Id,
+            new ChangeTicketStatusRequest(TicketStatus.EnProgreso, RowVersion: 90),
+            _requester.Id,
+            UserRole.Solicitante);
+
+        Assert.Equal(TicketStatus.EnProgreso, reopened.Status);
+        Assert.Null(reopened.ResolvedAtUtc);
+        Assert.Equal(10800L, reopened.SlaAccumulatedPausedSeconds);
+        Assert.Equal(initialSlaDue.AddMinutes(180), reopened.SlaDueAtUtc);
+        Assert.False(reopened.IsSlaBreached);
+        Assert.Null(reopened.SlaBreachedAtUtc);
+        Assert.Equal(SlaStatus.OnTrack, reopened.SlaStatus);
+    }
+
     private User SeedUser(string fullName, string email, UserRole role, bool isActive)
     {
         var user = new User
@@ -697,6 +878,25 @@ public sealed class TicketServiceTests
                 .ToList();
 
             return Task.FromResult(entries);
+        }
+
+        public Task<IReadOnlyList<Guid>> GetActiveTicketIdsForSlaMonitoringAsync(
+            CancellationToken cancellationToken = default)
+        {
+            IReadOnlyList<Guid> ids = Tickets
+                .Where(t =>
+                    (t.Status == TicketStatus.Nuevo
+                        || t.Status == TicketStatus.Asignado
+                        || t.Status == TicketStatus.EnProgreso)
+                    && t.SlaPausedAtUtc is null
+                    && t.SlaDueAtUtc is not null
+                    && (!t.IsSlaBreached || t.SlaWarningSentAtUtc is null))
+                .OrderBy(t => t.SlaDueAtUtc)
+                .ThenBy(t => t.Id)
+                .Select(t => t.Id)
+                .ToList();
+
+            return Task.FromResult(ids);
         }
 
         public void AddHistoryEntries(IEnumerable<TicketHistory> entries)
