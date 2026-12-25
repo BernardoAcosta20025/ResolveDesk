@@ -471,3 +471,128 @@ Accept: application/json
 ### Attachments - Download Uploaded Attachment (expected 200, Content-Disposition: attachment & X-Content-Type-Options: nosniff)
 GET {{baseUrl}}/api/tickets/{{issue9Ticket.response.body.id}}/attachments/{{uploadAttachment.response.body.id}}/download
 Authorization: Bearer {{issue9RequesterLogin.response.body.accessToken}}
+
+### ============================================================
+### Issue #10 - Motor SLA (RF-14) y Monitoreo en Segundo Plano (RF-15)
+### ============================================================
+
+### Issue #10 - Requester Login
+# @name issue10RequesterLogin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "demo@resolvedesk.local",
+  "password": "Password123!"
+}
+
+### Issue #10 - Admin Login
+# @name issue10AdminLogin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "admin@resolvedesk.local",
+  "password": "Admin1234!"
+}
+
+### Issue #10 - 1. Create Ticket (as Solicitante, Media = 1440 min SLA)
+# @name issue10Ticket
+POST {{baseUrl}}/api/tickets
+Authorization: Bearer {{issue10RequesterLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "title": "Validación de ciclo SLA con pausas y recálculo",
+  "description": "Ticket creado para verificar cálculo inicial, pausa en EnEsperaCliente, reanudación, cambio de prioridad y cierre en tiempo.",
+  "categoryId": 1,
+  "priority": "Media"
+}
+
+### Issue #10 - 2. Get Ticket Detail (verify slaDueAtUtc, slaPausedAtUtc=null, slaAccumulatedPausedSeconds=0, slaStatus=OnTrack)
+GET {{baseUrl}}/api/tickets/{{issue10Ticket.response.body.id}}
+Authorization: Bearer {{issue10AdminLogin.response.body.accessToken}}
+Accept: application/json
+
+### Issue #10 - 3. Transition Nuevo -> EnProgreso (as Admin, auto-assigns and sets FirstResponseAtUtc)
+# @name issue10EnProgreso
+PATCH {{baseUrl}}/api/tickets/{{issue10Ticket.response.body.id}}/status
+Authorization: Bearer {{issue10AdminLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "targetStatus": "EnProgreso",
+  "rowVersion": {{issue10Ticket.response.body.rowVersion}}
+}
+
+### Issue #10 - 4. Pause SLA: EnProgreso -> EnEsperaCliente (verify slaStatus=Paused and slaPausedAtUtc populated)
+# @name issue10Pausado
+PATCH {{baseUrl}}/api/tickets/{{issue10Ticket.response.body.id}}/status
+Authorization: Bearer {{issue10AdminLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "targetStatus": "EnEsperaCliente",
+  "rowVersion": {{issue10EnProgreso.response.body.rowVersion}}
+}
+
+### Issue #10 - 5. Resume SLA: EnEsperaCliente -> EnProgreso (wait a few seconds before running; verify slaDueAtUtc shifted & slaAccumulatedPausedSeconds > 0)
+# @name issue10Reanudado
+PATCH {{baseUrl}}/api/tickets/{{issue10Ticket.response.body.id}}/status
+Authorization: Bearer {{issue10RequesterLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "targetStatus": "EnProgreso",
+  "rowVersion": {{issue10Pausado.response.body.rowVersion}}
+}
+
+### Issue #10 - 6. Change Priority Media -> Alta (verify slaAccumulatedPausedSeconds preserved & slaDueAtUtc recalculated with pauses)
+# @name issue10CambioPrioridad
+PUT {{baseUrl}}/api/tickets/{{issue10Ticket.response.body.id}}
+Authorization: Bearer {{issue10AdminLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "title": "Validación de ciclo SLA con pausas y recálculo",
+  "description": "Prioridad ajustada a Alta conservando los segundos pausados acumulados.",
+  "categoryId": 1,
+  "priority": "Alta",
+  "rowVersion": {{issue10Reanudado.response.body.rowVersion}}
+}
+
+### Issue #10 - 7. Resolve Ticket: EnProgreso -> Resuelto (verify resolvedAtUtc populated & slaStatus=Completed)
+# @name issue10Resuelto
+PATCH {{baseUrl}}/api/tickets/{{issue10Ticket.response.body.id}}/status
+Authorization: Bearer {{issue10AdminLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "targetStatus": "Resuelto",
+  "rowVersion": {{issue10CambioPrioridad.response.body.rowVersion}}
+}
+
+### Issue #10 - 8. Close Ticket: Resuelto -> Cerrado (verify closedAtUtc populated, isSlaBreached=false & slaStatus=Completed)
+# @name issue10Cerrado
+PATCH {{baseUrl}}/api/tickets/{{issue10Ticket.response.body.id}}/status
+Authorization: Bearer {{issue10RequesterLogin.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "targetStatus": "Cerrado",
+  "rowVersion": {{issue10Resuelto.response.body.rowVersion}}
+}
+
+### Issue #10 - 9. List Tickets Paged (verify SLA fields exposed on TicketSummaryDto)
+GET {{baseUrl}}/api/tickets?page=1&pageSize=10
+Authorization: Bearer {{issue10AdminLogin.response.body.accessToken}}
+Accept: application/json
