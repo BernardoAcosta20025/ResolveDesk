@@ -7,5 +7,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ResolveDesk.Application.UnitTests/ResolveDesk.Application.UnitTests.csproj" />
+    <Project Path="tests/ResolveDesk.WebAPI.UnitTests/ResolveDesk.WebAPI.UnitTests.csproj" />
   </Folder>
 </Solution>

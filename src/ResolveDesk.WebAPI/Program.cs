@@ -1,20 +1,50 @@
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using ResolveDesk.Application;
+using ResolveDesk.Application.Interfaces;
 using ResolveDesk.Domain.Enums;
 using ResolveDesk.Infrastructure;
 using ResolveDesk.Infrastructure.Persistence.Seeding;
 using ResolveDesk.Infrastructure.Security;
+using ResolveDesk.Infrastructure.Sla;
 using ResolveDesk.WebAPI.Authorization;
 using ResolveDesk.WebAPI.Middleware;
+using ResolveDesk.WebAPI.Options;
+using ResolveDesk.WebAPI.Realtime;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+
+builder.Services.Configure<CorsOptions>(builder.Configuration.GetSection(CorsOptions.SectionName));
+var corsOptions = builder.Configuration.GetSection(CorsOptions.SectionName).Get<CorsOptions>() ?? new CorsOptions();
+var allowedOrigins = corsOptions.AllowedOrigins
+    .Where(origin => !string.IsNullOrWhiteSpace(origin))
+    .Select(origin => origin.Trim())
+    .Distinct(StringComparer.OrdinalIgnoreCase)
+    .ToArray();
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy(CorsOptions.FrontendPolicyName, policy =>
+    {
+        if (allowedOrigins.Length > 0)
+        {
+            policy
+                .WithOrigins(allowedOrigins)
+                .AllowAnyHeader()
+                .AllowAnyMethod()
+                .AllowCredentials();
+        }
+    });
+});
 
 builder.Services
     .AddControllers()
@@ -22,6 +52,20 @@ builder.Services
     {
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     });
+
+builder.Services
+    .AddSignalR()
+    .AddJsonProtocol(options =>
+    {
+        options.PayloadSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+        options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    });
+
+builder.Services.AddSingleton<IUserIdProvider, SubClaimUserIdProvider>();
+builder.Services.Replace(ServiceDescriptor.Singleton<ITicketRealtimeNotifier, SignalRTicketRealtimeNotifier>());
+builder.Services.AddSingleton<LoggingSlaNotificationDispatcher>();
+builder.Services.AddSingleton<SignalRSlaNotificationDispatcher>();
+builder.Services.Replace(ServiceDescriptor.Singleton<ISlaNotificationDispatcher, CompositeSlaNotificationDispatcher>());
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddOpenApi();
@@ -49,6 +93,10 @@ builder.Services
             NameClaimType = JwtRegisteredClaimNames.Name,
             RoleClaimType = "role"
         };
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = SignalRJwtTokenExtractor.OnMessageReceived
+        };
     });
 
 builder.Services.AddAuthorizationBuilder()
@@ -69,6 +117,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseCors(CorsOptions.FrontendPolicyName);
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -76,6 +125,7 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "ResolveDe
    .WithName("HealthCheck");
 
 app.MapControllers();
+app.MapHub<TicketHub>(SignalRJwtTokenExtractor.TicketHubPath);
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
