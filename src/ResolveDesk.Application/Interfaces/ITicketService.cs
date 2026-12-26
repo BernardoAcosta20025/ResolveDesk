@@ -35,6 +35,12 @@ public interface ITicketService
         UserRole actorRole,
         CancellationToken cancellationToken = default);
 
+    Task EnsureCanAccessTicketAsync(
+        Guid ticketId,
+        Guid actorUserId,
+        UserRole actorRole,
+        CancellationToken cancellationToken = default);
+
     Task<TicketDetailDto> UpdateAsync(
         Guid ticketId,
         UpdateTicketRequest request,

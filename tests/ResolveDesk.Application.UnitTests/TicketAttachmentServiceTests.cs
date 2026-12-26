@@ -18,6 +18,7 @@ public sealed class TicketAttachmentServiceTests
     private readonly InMemoryUserRepository _userRepository = new();
     private readonly FakeFileStorageService _fileStorage = new();
     private readonly RecordingLogger<TicketAttachmentService> _logger = new();
+    private readonly FakeTicketRealtimeNotifier _realtimeNotifier = new();
     private readonly TicketAttachmentService _sut;
 
     private readonly User _requester;
@@ -35,7 +36,8 @@ public sealed class TicketAttachmentServiceTests
             _fileStorage,
             _unitOfWork,
             _timeProvider,
-            _logger);
+            _logger,
+            _realtimeNotifier);
 
         _requester = SeedUser("Solicitante Uno", "solicitante1@resolvedesk.local", UserRole.Solicitante);
         _otherRequester = SeedUser("Solicitante Dos", "solicitante2@resolvedesk.local", UserRole.Solicitante);
@@ -221,6 +223,44 @@ public sealed class TicketAttachmentServiceTests
         Assert.Equal(_requester.FullName, list[0].UploadedByName);
         Assert.Equal("segundo.txt", list[1].FileName);
         Assert.Equal(_agent.FullName, list[1].UploadedByName);
+    }
+
+    [Fact]
+    public async Task UploadAsync_ValidFile_EmitsTicketAttachmentUploadedEventWithTicketMetadata()
+    {
+        _openTicket.AssignedAgentId = _agent.Id;
+        var payload = Encoding.UTF8.GetBytes("evidencia técnica");
+        using var stream = new MemoryStream(payload);
+        var input = new AttachmentUploadInput(stream, "evidencia.txt", "text/plain", payload.LongLength);
+
+        var uploaded = await _sut.UploadAsync(_openTicket.Id, input, _requester.Id, UserRole.Solicitante);
+
+        var attachmentEvent = Assert.Single(_realtimeNotifier.AttachmentUploadedEvents);
+        Assert.Equal(_openTicket.Id, attachmentEvent.TicketId);
+        Assert.Equal(_openTicket.Folio, attachmentEvent.Folio);
+        Assert.Equal(_openTicket.RequesterId, attachmentEvent.RequesterId);
+        Assert.Equal(_agent.Id, attachmentEvent.AssignedAgentId);
+        Assert.Equal(uploaded, attachmentEvent.Attachment);
+        Assert.Equal(_timeProvider.GetUtcNow().UtcDateTime, attachmentEvent.OccurredAtUtc);
+    }
+
+    [Fact]
+    public async Task UploadAsync_WhenRealtimeNotifierThrows_DoesNotDeleteStoredPhysicalFile()
+    {
+        _realtimeNotifier.ExceptionToThrow = new InvalidOperationException("Fallo simulado de SignalR");
+        var payload = "%PDF-1.7 persistido"u8.ToArray();
+        using var stream = new MemoryStream(payload);
+        var input = new AttachmentUploadInput(stream, "persistido.pdf", "application/pdf", payload.LongLength);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            _sut.UploadAsync(_openTicket.Id, input, _requester.Id, UserRole.Solicitante));
+
+        Assert.Equal(1, _fileStorage.SaveCallCount);
+        Assert.Equal(1, _unitOfWork.SaveChangesCallCount);
+        Assert.Single(_attachmentRepository.Attachments);
+        Assert.Empty(_fileStorage.DeletedPaths);
+        Assert.NotNull(_fileStorage.LastSavedPath);
+        Assert.True(_fileStorage.StoredFiles.ContainsKey(_fileStorage.LastSavedPath!));
     }
 
     private User SeedUser(string fullName, string email, UserRole role)

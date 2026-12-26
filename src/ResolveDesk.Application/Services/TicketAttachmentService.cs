@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using ResolveDesk.Application.DTOs.Realtime;
 using ResolveDesk.Application.DTOs.Tickets;
 using ResolveDesk.Application.Interfaces;
 using ResolveDesk.Domain.Entities;
@@ -16,6 +17,7 @@ public sealed class TicketAttachmentService : ITicketAttachmentService
     private readonly IUnitOfWork _unitOfWork;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<TicketAttachmentService> _logger;
+    private readonly ITicketRealtimeNotifier _realtimeNotifier;
 
     public TicketAttachmentService(
         ITicketRepository ticketRepository,
@@ -24,7 +26,8 @@ public sealed class TicketAttachmentService : ITicketAttachmentService
         IFileStorageService fileStorageService,
         IUnitOfWork unitOfWork,
         TimeProvider timeProvider,
-        ILogger<TicketAttachmentService> logger)
+        ILogger<TicketAttachmentService> logger,
+        ITicketRealtimeNotifier realtimeNotifier)
     {
         _ticketRepository = ticketRepository ?? throw new ArgumentNullException(nameof(ticketRepository));
         _ticketAttachmentRepository = ticketAttachmentRepository ?? throw new ArgumentNullException(nameof(ticketAttachmentRepository));
@@ -33,6 +36,7 @@ public sealed class TicketAttachmentService : ITicketAttachmentService
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _realtimeNotifier = realtimeNotifier ?? throw new ArgumentNullException(nameof(realtimeNotifier));
     }
 
     public async Task<IReadOnlyList<TicketAttachmentDto>> GetByTicketIdAsync(
@@ -95,6 +99,9 @@ public sealed class TicketAttachmentService : ITicketAttachmentService
                 cancellationToken);
         }
 
+        TicketAttachmentDto createdAttachment;
+        var uploadedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
+
         try
         {
             var attachment = new TicketAttachment
@@ -105,13 +112,13 @@ public sealed class TicketAttachmentService : ITicketAttachmentService
                 ContentType = validatedFile.NormalizedContentType,
                 SizeBytes = validatedFile.SizeBytes,
                 StoragePath = storagePath,
-                UploadedAtUtc = _timeProvider.GetUtcNow().UtcDateTime
+                UploadedAtUtc = uploadedAtUtc
             };
 
             await _ticketAttachmentRepository.AddAsync(attachment, cancellationToken);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-            return ToDto(attachment, uploader.FullName);
+            createdAttachment = ToDto(attachment, uploader.FullName);
         }
         catch
         {
@@ -130,6 +137,18 @@ public sealed class TicketAttachmentService : ITicketAttachmentService
 
             throw;
         }
+
+        await _realtimeNotifier.NotifyTicketAttachmentUploadedAsync(
+            new TicketAttachmentUploadedEvent(
+                ticket.Id,
+                ticket.Folio,
+                ticket.RequesterId,
+                ticket.AssignedAgentId,
+                createdAttachment,
+                uploadedAtUtc),
+            cancellationToken);
+
+        return createdAttachment;
     }
 
     public async Task<AttachmentDownloadResult> DownloadAsync(

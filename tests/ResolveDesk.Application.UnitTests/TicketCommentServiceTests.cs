@@ -14,6 +14,7 @@ public sealed class TicketCommentServiceTests
     private readonly InMemoryTicketRepository _ticketRepository = new();
     private readonly InMemoryTicketCommentRepository _commentRepository = new();
     private readonly InMemoryUserRepository _userRepository = new();
+    private readonly FakeTicketRealtimeNotifier _realtimeNotifier = new();
     private readonly TicketCommentService _sut;
 
     private readonly User _requester;
@@ -29,7 +30,8 @@ public sealed class TicketCommentServiceTests
             _commentRepository,
             _userRepository,
             _unitOfWork,
-            _timeProvider);
+            _timeProvider,
+            _realtimeNotifier);
 
         _requester = SeedUser("Solicitante Uno", "solicitante1@resolvedesk.local", UserRole.Solicitante);
         _otherRequester = SeedUser("Solicitante Dos", "solicitante2@resolvedesk.local", UserRole.Solicitante);
@@ -206,6 +208,42 @@ public sealed class TicketCommentServiceTests
             _sut.CreateAsync(_openTicket.Id, request, _agent.Id, UserRole.Agente));
 
         Assert.Equal(0, _unitOfWork.SaveChangesCallCount);
+    }
+
+    [Fact]
+    public async Task CreateAsync_PublicComment_EmitsTicketCommentAddedEventWithIsInternalNoteFalse()
+    {
+        _openTicket.AssignedAgentId = _agent.Id;
+        var request = new CreateTicketCommentRequest("Respuesta pública para el cliente", IsInternalNote: false);
+
+        var created = await _sut.CreateAsync(_openTicket.Id, request, _agent.Id, UserRole.Agente);
+
+        var commentEvent = Assert.Single(_realtimeNotifier.CommentAddedEvents);
+        Assert.Equal(_openTicket.Id, commentEvent.TicketId);
+        Assert.Equal(_openTicket.Folio, commentEvent.Folio);
+        Assert.Equal(_openTicket.RequesterId, commentEvent.RequesterId);
+        Assert.Equal(_agent.Id, commentEvent.AssignedAgentId);
+        Assert.Equal(created, commentEvent.Comment);
+        Assert.False(commentEvent.Comment.IsInternalNote);
+        Assert.Equal(_timeProvider.GetUtcNow().UtcDateTime, commentEvent.OccurredAtUtc);
+    }
+
+    [Fact]
+    public async Task CreateAsync_InternalNote_EmitsTicketCommentAddedEventWithIsInternalNoteTrueAndTicketMetadata()
+    {
+        _openTicket.AssignedAgentId = _agent.Id;
+        var request = new CreateTicketCommentRequest("Nota interna de diagnóstico", IsInternalNote: true);
+
+        var created = await _sut.CreateAsync(_openTicket.Id, request, _admin.Id, UserRole.Administrador);
+
+        var commentEvent = Assert.Single(_realtimeNotifier.CommentAddedEvents);
+        Assert.Equal(_openTicket.Id, commentEvent.TicketId);
+        Assert.Equal(_openTicket.Folio, commentEvent.Folio);
+        Assert.Equal(_openTicket.RequesterId, commentEvent.RequesterId);
+        Assert.Equal(_agent.Id, commentEvent.AssignedAgentId);
+        Assert.Equal(created, commentEvent.Comment);
+        Assert.True(commentEvent.Comment.IsInternalNote);
+        Assert.Equal(_timeProvider.GetUtcNow().UtcDateTime, commentEvent.OccurredAtUtc);
     }
 
     private User SeedUser(string fullName, string email, UserRole role)

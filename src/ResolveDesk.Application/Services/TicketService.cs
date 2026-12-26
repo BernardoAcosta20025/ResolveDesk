@@ -1,4 +1,5 @@
 using ResolveDesk.Application.DTOs.Common;
+using ResolveDesk.Application.DTOs.Realtime;
 using ResolveDesk.Application.DTOs.Tickets;
 using ResolveDesk.Application.Interfaces;
 using ResolveDesk.Application.Options;
@@ -23,6 +24,7 @@ public sealed class TicketService : ITicketService
     private readonly ICategoryRepository _categoryRepository;
     private readonly ISlaPolicyRepository _slaPolicyRepository;
     private readonly IUserRepository _userRepository;
+    private readonly ITicketRealtimeNotifier _realtimeNotifier;
     private readonly SlaMonitorOptions _slaMonitorOptions;
 
     public TicketService(
@@ -33,6 +35,7 @@ public sealed class TicketService : ITicketService
         ICategoryRepository categoryRepository,
         ISlaPolicyRepository slaPolicyRepository,
         IUserRepository userRepository,
+        ITicketRealtimeNotifier realtimeNotifier,
         SlaMonitorOptions? slaMonitorOptions = null)
     {
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
@@ -42,6 +45,7 @@ public sealed class TicketService : ITicketService
         _categoryRepository = categoryRepository ?? throw new ArgumentNullException(nameof(categoryRepository));
         _slaPolicyRepository = slaPolicyRepository ?? throw new ArgumentNullException(nameof(slaPolicyRepository));
         _userRepository = userRepository ?? throw new ArgumentNullException(nameof(userRepository));
+        _realtimeNotifier = realtimeNotifier ?? throw new ArgumentNullException(nameof(realtimeNotifier));
         _slaMonitorOptions = slaMonitorOptions ?? new SlaMonitorOptions();
     }
 
@@ -68,7 +72,7 @@ public sealed class TicketService : ITicketService
             ? now.AddMinutes(slaPolicy.ResolutionMinutes)
             : null;
 
-        return await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+        var createdTicket = await _unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
             var folio = await _folioGenerator.GenerateNextFolioAsync(now.Year, ct);
 
@@ -103,6 +107,15 @@ public sealed class TicketService : ITicketService
 
             return ToDetailDto(ticket, category.Name, requester.FullName, assignedAgentName: null);
         }, cancellationToken);
+
+        await _realtimeNotifier.NotifyTicketCreatedAsync(
+            new TicketCreatedEvent(
+                createdTicket,
+                actorUserId,
+                _timeProvider.GetUtcNow().UtcDateTime),
+            cancellationToken);
+
+        return createdTicket;
     }
 
     public async Task<PagedResult<TicketSummaryDto>> GetPagedAsync(
@@ -218,6 +231,22 @@ public sealed class TicketService : ITicketService
                 entry.NewValue,
                 entry.ChangedAtUtc))
             .ToList();
+    }
+
+    public async Task EnsureCanAccessTicketAsync(
+        Guid ticketId,
+        Guid actorUserId,
+        UserRole actorRole,
+        CancellationToken cancellationToken = default)
+    {
+        var ticket = await _ticketRepository.GetByIdAsync(
+            ticketId,
+            includeDetails: false,
+            asNoTracking: true,
+            cancellationToken)
+            ?? throw new NotFoundException($"No se encontró el ticket con id '{ticketId}'.");
+
+        EnsureCanReadTicket(ticket, actorUserId, actorRole);
     }
 
     public async Task<TicketDetailDto> UpdateAsync(
@@ -339,11 +368,29 @@ public sealed class TicketService : ITicketService
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
 
-        return ToDetailDto(
+        var updatedTicket = ToDetailDto(
             ticket,
             categoryName,
             ticket.Requester?.FullName ?? string.Empty,
             ticket.AssignedAgent?.FullName);
+
+        if (historyEntries.Count > 0)
+        {
+            var changedFields = historyEntries
+                .Select(h => h.FieldName)
+                .Distinct()
+                .ToList();
+
+            await _realtimeNotifier.NotifyTicketUpdatedAsync(
+                new TicketUpdatedEvent(
+                    updatedTicket,
+                    changedFields,
+                    actorUserId,
+                    now),
+                cancellationToken);
+        }
+
+        return updatedTicket;
     }
 
     public async Task<TicketDetailDto> AssignAsync(
@@ -391,6 +438,7 @@ public sealed class TicketService : ITicketService
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         var historyEntries = new List<TicketHistory>();
+        var previousAgentId = ticket.AssignedAgentId;
 
         if (ticket.AssignedAgentId != targetAgent.Id)
         {
@@ -423,11 +471,25 @@ public sealed class TicketService : ITicketService
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
 
-        return ToDetailDto(
+        var updatedTicket = ToDetailDto(
             ticket,
             ticket.Category?.Name ?? string.Empty,
             ticket.Requester?.FullName ?? string.Empty,
             targetAgent.FullName);
+
+        if (historyEntries.Count > 0)
+        {
+            await _realtimeNotifier.NotifyTicketAssignedAsync(
+                new TicketAssignedEvent(
+                    updatedTicket,
+                    previousAgentId,
+                    targetAgent.Id,
+                    actorUserId,
+                    now),
+                cancellationToken);
+        }
+
+        return updatedTicket;
     }
 
     public async Task<TicketDetailDto> ChangeStatusAsync(
@@ -560,11 +622,22 @@ public sealed class TicketService : ITicketService
         _ticketRepository.AddHistoryEntries(historyEntries);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return ToDetailDto(
+        var updatedTicket = ToDetailDto(
             ticket,
             ticket.Category?.Name ?? string.Empty,
             ticket.Requester?.FullName ?? string.Empty,
             assignedAgentName);
+
+        await _realtimeNotifier.NotifyTicketStatusChangedAsync(
+            new TicketStatusChangedEvent(
+                updatedTicket,
+                previousStatus,
+                targetStatus,
+                actorUserId,
+                now),
+            cancellationToken);
+
+        return updatedTicket;
     }
 
     private async Task<Category> GetActiveCategoryOrThrowAsync(int categoryId, CancellationToken cancellationToken)

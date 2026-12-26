@@ -1,3 +1,4 @@
+using ResolveDesk.Application.DTOs.Realtime;
 using ResolveDesk.Application.DTOs.Tickets;
 using ResolveDesk.Application.Interfaces;
 using ResolveDesk.Domain.Entities;
@@ -15,19 +16,22 @@ public sealed class TicketCommentService : ITicketCommentService
     private readonly IUserRepository _userRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly TimeProvider _timeProvider;
+    private readonly ITicketRealtimeNotifier _realtimeNotifier;
 
     public TicketCommentService(
         ITicketRepository ticketRepository,
         ITicketCommentRepository ticketCommentRepository,
         IUserRepository userRepository,
         IUnitOfWork unitOfWork,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        ITicketRealtimeNotifier realtimeNotifier)
     {
         _ticketRepository = ticketRepository ?? throw new ArgumentNullException(nameof(ticketRepository));
         _ticketCommentRepository = ticketCommentRepository ?? throw new ArgumentNullException(nameof(ticketCommentRepository));
         _userRepository = userRepository ?? throw new ArgumentNullException(nameof(userRepository));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
+        _realtimeNotifier = realtimeNotifier ?? throw new ArgumentNullException(nameof(realtimeNotifier));
     }
 
     public async Task<IReadOnlyList<TicketCommentDto>> GetByTicketIdAsync(
@@ -119,7 +123,19 @@ public sealed class TicketCommentService : ITicketCommentService
         await _ticketCommentRepository.AddAsync(comment, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return ToDto(comment, author.FullName);
+        var createdComment = ToDto(comment, author.FullName);
+
+        await _realtimeNotifier.NotifyTicketCommentAddedAsync(
+            new TicketCommentAddedEvent(
+                ticket.Id,
+                ticket.Folio,
+                ticket.RequesterId,
+                ticket.AssignedAgentId,
+                createdComment,
+                now),
+            cancellationToken);
+
+        return createdComment;
     }
 
     private static void EnsureCanAccessTicket(Ticket ticket, Guid actorUserId, UserRole actorRole)
