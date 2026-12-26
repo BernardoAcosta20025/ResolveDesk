@@ -1,3 +1,6 @@
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using ResolveDesk.Application.DTOs.Sla;
 using ResolveDesk.Application.Interfaces;
@@ -110,6 +113,51 @@ public sealed class CompositeSlaNotificationDispatcherTests
         Assert.IsType<InvalidOperationException>(errorLog.Exception);
     }
 
+    [Fact]
+    public async Task ServiceProvider_WithValidateScopesAndValidateOnBuild_ResolvesCompositeWithoutCircularDependencyAndExecutesInOrder()
+    {
+        var executionOrder = new List<string>();
+        var loggingLogger = new CallbackLogger<LoggingSlaNotificationDispatcher>(() => executionOrder.Add("logging"));
+        var compositeLogger = new RecordingLogger<CompositeSlaNotificationDispatcher>();
+        var innerHubContext = new FakeHubContext();
+        var trackingHubContext = new OrderTrackingHubContext(innerHubContext, () => executionOrder.Add("signalr"));
+
+        var services = new ServiceCollection();
+        services.AddSingleton<ILogger<LoggingSlaNotificationDispatcher>>(loggingLogger);
+        services.AddSingleton<ILogger<CompositeSlaNotificationDispatcher>>(compositeLogger);
+        services.AddSingleton<IHubContext<TicketHub, ITicketHubClient>>(trackingHubContext);
+        services.AddSingleton<ISlaNotificationDispatcher, LoggingSlaNotificationDispatcher>();
+
+        services.TryAddSingleton<LoggingSlaNotificationDispatcher>();
+        services.TryAddSingleton<SignalRSlaNotificationDispatcher>();
+        services.Replace(ServiceDescriptor.Singleton<ISlaNotificationDispatcher>(sp =>
+            new CompositeSlaNotificationDispatcher(
+                new ISlaNotificationDispatcher[]
+                {
+                    sp.GetRequiredService<LoggingSlaNotificationDispatcher>(),
+                    sp.GetRequiredService<SignalRSlaNotificationDispatcher>()
+                },
+                sp.GetRequiredService<ILogger<CompositeSlaNotificationDispatcher>>())));
+
+        await using var provider = services.BuildServiceProvider(new ServiceProviderOptions
+        {
+            ValidateScopes = true,
+            ValidateOnBuild = true
+        });
+
+        var dispatcher = provider.GetRequiredService<ISlaNotificationDispatcher>();
+        Assert.IsType<CompositeSlaNotificationDispatcher>(dispatcher);
+
+        var notification = CreateSampleNotification(assignedAgentId: Guid.NewGuid());
+        await dispatcher.DispatchAsync(notification);
+
+        Assert.Equal(["logging", "signalr"], executionOrder);
+        Assert.Single(loggingLogger.Entries);
+        var hubCall = Assert.Single(innerHubContext.Calls);
+        Assert.Equal(nameof(ITicketHubClient.SlaAlertTriggered), hubCall.EventName);
+        Assert.Empty(compositeLogger.Entries);
+    }
+
     private static SlaAlertNotification CreateSampleNotification(Guid? assignedAgentId) =>
         new(
             Guid.NewGuid(),
@@ -134,5 +182,75 @@ public sealed class CompositeSlaNotificationDispatcherTests
 
         public Task DispatchAsync(SlaAlertNotification notification, CancellationToken cancellationToken = default) =>
             _handler(notification, cancellationToken);
+    }
+
+    private sealed class CallbackLogger<T> : ILogger<T>
+    {
+        private readonly Action _onLog;
+
+        public CallbackLogger(Action onLog)
+        {
+            _onLog = onLog;
+        }
+
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            _onLog();
+            Entries.Add((logLevel, formatter(state, exception)));
+        }
+    }
+
+    private sealed class OrderTrackingHubContext : IHubContext<TicketHub, ITicketHubClient>
+    {
+        private readonly FakeHubContext _inner;
+        private readonly Action _onDispatch;
+
+        public OrderTrackingHubContext(FakeHubContext inner, Action onDispatch)
+        {
+            _inner = inner;
+            _onDispatch = onDispatch;
+        }
+
+        public IHubClients<ITicketHubClient> Clients => new OrderTrackingHubClients(_inner.Clients, _onDispatch);
+
+        public IGroupManager Groups => _inner.Groups;
+
+        private sealed class OrderTrackingHubClients : IHubClients<ITicketHubClient>
+        {
+            private readonly IHubClients<ITicketHubClient> _inner;
+            private readonly Action _onDispatch;
+
+            public OrderTrackingHubClients(IHubClients<ITicketHubClient> inner, Action onDispatch)
+            {
+                _inner = inner;
+                _onDispatch = onDispatch;
+            }
+
+            public ITicketHubClient All => _inner.All;
+            public ITicketHubClient AllExcept(IReadOnlyList<string> excludedConnectionIds) => _inner.AllExcept(excludedConnectionIds);
+            public ITicketHubClient Client(string connectionId) => _inner.Client(connectionId);
+            public ITicketHubClient Clients(IReadOnlyList<string> connectionIds) => _inner.Clients(connectionIds);
+            public ITicketHubClient Group(string groupName) => _inner.Group(groupName);
+            public ITicketHubClient GroupExcept(string groupName, IReadOnlyList<string> excludedConnectionIds) => _inner.GroupExcept(groupName, excludedConnectionIds);
+            public ITicketHubClient User(string userId) => _inner.User(userId);
+            public ITicketHubClient Users(IReadOnlyList<string> userIds) => _inner.Users(userIds);
+
+            public ITicketHubClient Groups(IReadOnlyList<string> groupNames)
+            {
+                _onDispatch();
+                return _inner.Groups(groupNames);
+            }
+        }
     }
 }

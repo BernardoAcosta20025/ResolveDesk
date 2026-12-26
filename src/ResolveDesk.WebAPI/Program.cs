@@ -63,9 +63,16 @@ builder.Services
 
 builder.Services.AddSingleton<IUserIdProvider, SubClaimUserIdProvider>();
 builder.Services.Replace(ServiceDescriptor.Singleton<ITicketRealtimeNotifier, SignalRTicketRealtimeNotifier>());
-builder.Services.AddSingleton<LoggingSlaNotificationDispatcher>();
-builder.Services.AddSingleton<SignalRSlaNotificationDispatcher>();
-builder.Services.Replace(ServiceDescriptor.Singleton<ISlaNotificationDispatcher, CompositeSlaNotificationDispatcher>());
+builder.Services.TryAddSingleton<LoggingSlaNotificationDispatcher>();
+builder.Services.TryAddSingleton<SignalRSlaNotificationDispatcher>();
+builder.Services.Replace(ServiceDescriptor.Singleton<ISlaNotificationDispatcher>(sp =>
+    new CompositeSlaNotificationDispatcher(
+        new ISlaNotificationDispatcher[]
+        {
+            sp.GetRequiredService<LoggingSlaNotificationDispatcher>(),
+            sp.GetRequiredService<SignalRSlaNotificationDispatcher>()
+        },
+        sp.GetRequiredService<ILogger<CompositeSlaNotificationDispatcher>>())));
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddOpenApi();
