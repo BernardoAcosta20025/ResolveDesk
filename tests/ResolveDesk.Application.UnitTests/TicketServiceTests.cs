@@ -16,6 +16,7 @@ public sealed class TicketServiceTests
     private readonly InMemoryCategoryRepository _categoryRepository = new();
     private readonly InMemorySlaPolicyRepository _slaPolicyRepository = new();
     private readonly InMemoryUserRepository _userRepository = new();
+    private readonly FakeTicketRealtimeNotifier _realtimeNotifier = new();
     private readonly TicketService _sut;
 
     private readonly User _requester;
@@ -35,7 +36,8 @@ public sealed class TicketServiceTests
             _ticketRepository,
             _categoryRepository,
             _slaPolicyRepository,
-            _userRepository);
+            _userRepository,
+            _realtimeNotifier);
 
         _requester = SeedUser("Solicitante Uno", "solicitante1@resolvedesk.local", UserRole.Solicitante, isActive: true);
         _otherRequester = SeedUser("Solicitante Dos", "solicitante2@resolvedesk.local", UserRole.Solicitante, isActive: true);
@@ -649,6 +651,179 @@ public sealed class TicketServiceTests
         Assert.Equal(SlaStatus.OnTrack, reopened.SlaStatus);
     }
 
+    [Fact]
+    public async Task CreateAsync_ValidRequest_EmitsTicketCreatedEventAfterTransactionCompletes()
+    {
+        bool? wasInTransactionAtNotify = null;
+        int? saveChangesCountAtNotify = null;
+        _realtimeNotifier.OnNotify = () =>
+        {
+            wasInTransactionAtNotify = _unitOfWork.IsInTransaction;
+            saveChangesCountAtNotify = _unitOfWork.SaveChangesCallCount;
+        };
+
+        var created = await _sut.CreateAsync(
+            new CreateTicketRequest("Error en impresora", "No imprime red", _activeCategory.Id, TicketPriority.Media),
+            _requester.Id);
+
+        Assert.False(wasInTransactionAtNotify);
+        Assert.Equal(1, saveChangesCountAtNotify);
+
+        var createdEvent = Assert.Single(_realtimeNotifier.CreatedEvents);
+        Assert.Equal(created, createdEvent.Ticket);
+        Assert.Equal(_requester.Id, createdEvent.ActorUserId);
+        Assert.Equal(_timeProvider.GetUtcNow().UtcDateTime, createdEvent.OccurredAtUtc);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WhenFieldsChange_EmitsTicketUpdatedEventWithChangedFields()
+    {
+        var ticket = SeedTicket(_requester, "TCK-2026-0201", "Título original", "Descripción original", rowVersion: 10);
+
+        var updated = await _sut.UpdateAsync(
+            ticket.Id,
+            new UpdateTicketRequest("Título actualizado", "Descripción original", _secondActiveCategory.Id, TicketPriority.Alta, RowVersion: 10),
+            _agent.Id,
+            UserRole.Agente);
+
+        var updatedEvent = Assert.Single(_realtimeNotifier.UpdatedEvents);
+        Assert.Equal(updated, updatedEvent.Ticket);
+        Assert.Equal(_agent.Id, updatedEvent.ActorUserId);
+        Assert.Equal(_timeProvider.GetUtcNow().UtcDateTime, updatedEvent.OccurredAtUtc);
+        Assert.Equal(["Title", "CategoryId", "Priority"], updatedEvent.ChangedFields);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WhenNoFieldsChange_DoesNotEmitTicketUpdatedEvent()
+    {
+        var ticket = SeedTicket(_requester, "TCK-2026-0202", "Sin cambios", "Misma descripción", priority: TicketPriority.Media, rowVersion: 11);
+
+        await _sut.UpdateAsync(
+            ticket.Id,
+            new UpdateTicketRequest("Sin cambios", "Misma descripción", _activeCategory.Id, TicketPriority.Media, RowVersion: 11),
+            _agent.Id,
+            UserRole.Agente);
+
+        Assert.Equal(0, _unitOfWork.SaveChangesCallCount);
+        Assert.Empty(_realtimeNotifier.UpdatedEvents);
+    }
+
+    [Fact]
+    public async Task AssignAsync_InitialAndReassignment_EmitsTicketAssignedEventWithPreviousAgentId()
+    {
+        var secondAgent = SeedUser("Segundo Agente", "agente2@resolvedesk.local", UserRole.Agente, isActive: true);
+        var ticket = SeedTicket(_requester, "TCK-2026-0203", "Ticket para asignar", status: TicketStatus.Nuevo, rowVersion: 12);
+
+        var firstAssign = await _sut.AssignAsync(
+            ticket.Id,
+            new AssignTicketRequest(_agent.Id, RowVersion: 12),
+            _admin.Id,
+            UserRole.Administrador);
+
+        var reassigned = await _sut.AssignAsync(
+            ticket.Id,
+            new AssignTicketRequest(secondAgent.Id, RowVersion: 12),
+            _admin.Id,
+            UserRole.Administrador);
+
+        Assert.Equal(2, _realtimeNotifier.AssignedEvents.Count);
+
+        var firstEvent = _realtimeNotifier.AssignedEvents[0];
+        Assert.Equal(firstAssign, firstEvent.Ticket);
+        Assert.Null(firstEvent.PreviousAgentId);
+        Assert.Equal(_agent.Id, firstEvent.AssignedAgentId);
+        Assert.Equal(_admin.Id, firstEvent.ActorUserId);
+        Assert.Equal(_timeProvider.GetUtcNow().UtcDateTime, firstEvent.OccurredAtUtc);
+
+        var secondEvent = _realtimeNotifier.AssignedEvents[1];
+        Assert.Equal(reassigned, secondEvent.Ticket);
+        Assert.Equal(_agent.Id, secondEvent.PreviousAgentId);
+        Assert.Equal(secondAgent.Id, secondEvent.AssignedAgentId);
+        Assert.Equal(_admin.Id, secondEvent.ActorUserId);
+    }
+
+    [Fact]
+    public async Task AssignAsync_WhenSameAgentAndAlreadyAssigned_DoesNotEmitTicketAssignedEvent()
+    {
+        var ticket = SeedTicket(
+            _requester,
+            "TCK-2026-0204",
+            "Ticket ya asignado",
+            status: TicketStatus.Asignado,
+            assignedAgent: _agent,
+            rowVersion: 13);
+
+        await _sut.AssignAsync(
+            ticket.Id,
+            new AssignTicketRequest(_agent.Id, RowVersion: 13),
+            _admin.Id,
+            UserRole.Administrador);
+
+        Assert.Equal(0, _unitOfWork.SaveChangesCallCount);
+        Assert.Empty(_realtimeNotifier.AssignedEvents);
+    }
+
+    [Fact]
+    public async Task ChangeStatusAsync_ValidTransition_EmitsTicketStatusChangedEvent()
+    {
+        var ticket = SeedTicket(
+            _requester,
+            "TCK-2026-0205",
+            "Ticket en curso",
+            status: TicketStatus.Asignado,
+            assignedAgent: _agent,
+            rowVersion: 14);
+
+        var updated = await _sut.ChangeStatusAsync(
+            ticket.Id,
+            new ChangeTicketStatusRequest(TicketStatus.EnProgreso, RowVersion: 14),
+            _agent.Id,
+            UserRole.Agente);
+
+        var statusEvent = Assert.Single(_realtimeNotifier.StatusChangedEvents);
+        Assert.Equal(updated, statusEvent.Ticket);
+        Assert.Equal(TicketStatus.Asignado, statusEvent.PreviousStatus);
+        Assert.Equal(TicketStatus.EnProgreso, statusEvent.NewStatus);
+        Assert.Equal(_agent.Id, statusEvent.ActorUserId);
+        Assert.Equal(_timeProvider.GetUtcNow().UtcDateTime, statusEvent.OccurredAtUtc);
+    }
+
+    [Fact]
+    public async Task EnsureCanAccessTicketAsync_WhenTicketDoesNotExist_ThrowsNotFoundException()
+    {
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            _sut.EnsureCanAccessTicketAsync(Guid.NewGuid(), _admin.Id, UserRole.Administrador));
+    }
+
+    [Fact]
+    public async Task EnsureCanAccessTicketAsync_SolicitanteOnForeignTicket_ThrowsForbiddenException()
+    {
+        var ticket = SeedTicket(_requester, "TCK-2026-0206", "Ticket privado");
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            _sut.EnsureCanAccessTicketAsync(ticket.Id, _otherRequester.Id, UserRole.Solicitante));
+    }
+
+    [Theory]
+    [InlineData(UserRole.Solicitante)]
+    [InlineData(UserRole.Agente)]
+    [InlineData(UserRole.Administrador)]
+    public async Task EnsureCanAccessTicketAsync_AuthorizedActor_AllowsAccessUsingLightweightQuery(UserRole role)
+    {
+        var ticket = SeedTicket(_requester, "TCK-2026-0207", "Ticket accesible");
+        var actorId = role switch
+        {
+            UserRole.Solicitante => _requester.Id,
+            UserRole.Agente => _agent.Id,
+            UserRole.Administrador => _admin.Id,
+            _ => throw new ArgumentOutOfRangeException(nameof(role))
+        };
+
+        await _sut.EnsureCanAccessTicketAsync(ticket.Id, actorId, role);
+
+        Assert.Equal((false, true), _ticketRepository.LastGetByIdFlags);
+    }
+
     private User SeedUser(string fullName, string email, UserRole role, bool isActive)
     {
         var user = new User
@@ -748,6 +923,7 @@ public sealed class TicketServiceTests
     {
         public int SaveChangesCallCount { get; private set; }
         public int TransactionCallCount { get; private set; }
+        public bool IsInTransaction { get; private set; }
 
         public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {
@@ -760,7 +936,15 @@ public sealed class TicketServiceTests
             CancellationToken cancellationToken = default)
         {
             TransactionCallCount++;
-            await action(cancellationToken);
+            IsInTransaction = true;
+            try
+            {
+                await action(cancellationToken);
+            }
+            finally
+            {
+                IsInTransaction = false;
+            }
         }
 
         public async Task<TResult> ExecuteInTransactionAsync<TResult>(
@@ -768,7 +952,15 @@ public sealed class TicketServiceTests
             CancellationToken cancellationToken = default)
         {
             TransactionCallCount++;
-            return await action(cancellationToken);
+            IsInTransaction = true;
+            try
+            {
+                return await action(cancellationToken);
+            }
+            finally
+            {
+                IsInTransaction = false;
+            }
         }
     }
 
@@ -789,6 +981,7 @@ public sealed class TicketServiceTests
         public List<Ticket> Tickets { get; } = new();
         public List<TicketHistory> HistoryEntries { get; } = new();
         public (Guid TicketId, uint RowVersion)? LastSetOriginalRowVersion { get; private set; }
+        public (bool IncludeDetails, bool AsNoTracking)? LastGetByIdFlags { get; private set; }
 
         public Task AddAsync(Ticket ticket, CancellationToken cancellationToken = default)
         {
@@ -800,8 +993,11 @@ public sealed class TicketServiceTests
             Guid id,
             bool includeDetails = false,
             bool asNoTracking = false,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(Tickets.FirstOrDefault(t => t.Id == id));
+            CancellationToken cancellationToken = default)
+        {
+            LastGetByIdFlags = (includeDetails, asNoTracking);
+            return Task.FromResult(Tickets.FirstOrDefault(t => t.Id == id));
+        }
 
         public Task<Ticket?> GetByFolioAsync(
             string folio,
