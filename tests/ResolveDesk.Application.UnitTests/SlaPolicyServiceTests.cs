@@ -1,3 +1,4 @@
+using ResolveDesk.Application.Caching;
 using ResolveDesk.Application.DTOs.SlaPolicies;
 using ResolveDesk.Application.Interfaces;
 using ResolveDesk.Application.Services;
@@ -11,11 +12,12 @@ public sealed class SlaPolicyServiceTests
 {
     private readonly InMemorySlaPolicyRepository _slaPolicyRepository = new();
     private readonly FakeUnitOfWork _unitOfWork = new();
+    private readonly FakeCacheService _cacheService = new();
     private readonly SlaPolicyService _sut;
 
     public SlaPolicyServiceTests()
     {
-        _sut = new SlaPolicyService(_slaPolicyRepository, _unitOfWork);
+        _sut = new SlaPolicyService(_slaPolicyRepository, _unitOfWork, _cacheService);
     }
 
     [Fact]
@@ -101,6 +103,90 @@ public sealed class SlaPolicyServiceTests
             () => _sut.UpdateStatusAsync(999, new UpdateSlaPolicyStatusRequest(false)));
     }
 
+    [Fact]
+    public async Task GetAllAsync_PopulatesCacheAndSecondReadHitsCache()
+    {
+        SeedPolicy(1, TicketPriority.Baja, 240, 2880);
+        SeedPolicy(2, TicketPriority.Media, 120, 1440);
+
+        var first = await _sut.GetAllAsync();
+        var second = await _sut.GetAllAsync();
+
+        Assert.Equal(2, first.Count);
+        Assert.Equal(2, second.Count);
+        Assert.Equal(1, _slaPolicyRepository.GetAllCallCount);
+        Assert.True(_cacheService.ContainsKey(CacheKeys.SlaPoliciesAll));
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_PopulatesCacheAndSecondReadHitsCache()
+    {
+        var policy = SeedPolicy(3, TicketPriority.Alta, 30, 480);
+
+        var first = await _sut.GetByIdAsync(policy.Id);
+        var second = await _sut.GetByIdAsync(policy.Id);
+
+        Assert.Equal(policy.Id, first.Id);
+        Assert.Equal(TicketPriority.Alta.ToString(), second.Priority);
+        Assert.Equal(1, _slaPolicyRepository.GetByIdCallCount);
+        Assert.True(_cacheService.ContainsKey(CacheKeys.SlaPolicyById(policy.Id)));
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_WhenNotFound_DoesNotPopulateCache()
+    {
+        await Assert.ThrowsAsync<NotFoundException>(() => _sut.GetByIdAsync(999));
+
+        Assert.Equal(0, _cacheService.SetCallCount);
+        Assert.False(_cacheService.ContainsKey(CacheKeys.SlaPolicyById(999)));
+    }
+
+    [Fact]
+    public async Task UpdateAsync_InvalidatesListAndTargetEntityAfterCommit()
+    {
+        var target = SeedPolicy(1, TicketPriority.Alta, 30, 480);
+        var other = SeedPolicy(2, TicketPriority.Critica, 15, 120);
+        await _sut.GetAllAsync();
+        await _sut.GetByIdAsync(target.Id);
+        await _sut.GetByIdAsync(other.Id);
+
+        int? saveCountAtInvalidation = null;
+        _cacheService.OnRemoveMany = _ => saveCountAtInvalidation = _unitOfWork.SaveChangesCallCount;
+
+        await _sut.UpdateAsync(target.Id, new UpdateSlaPolicyRequest(45, 360));
+
+        Assert.Equal(1, saveCountAtInvalidation);
+        Assert.False(_cacheService.ContainsKey(CacheKeys.SlaPoliciesAll));
+        Assert.False(_cacheService.ContainsKey(CacheKeys.SlaPolicyById(target.Id)));
+        Assert.True(_cacheService.ContainsKey(CacheKeys.SlaPolicyById(other.Id)));
+    }
+
+    [Fact]
+    public async Task UpdateStatusAsync_InvalidatesOnlyWhenStatusActuallyChanges()
+    {
+        var policy = SeedPolicy(1, TicketPriority.Baja, 240, 2880, isActive: true);
+        await _sut.GetAllAsync();
+        await _sut.GetByIdAsync(policy.Id);
+
+        // No-op: mismo estado IsActive = true
+        await _sut.UpdateStatusAsync(policy.Id, new UpdateSlaPolicyStatusRequest(true));
+
+        Assert.Equal(0, _unitOfWork.SaveChangesCallCount);
+        Assert.Equal(0, _cacheService.RemoveCallCount);
+        Assert.True(_cacheService.ContainsKey(CacheKeys.SlaPoliciesAll));
+        Assert.True(_cacheService.ContainsKey(CacheKeys.SlaPolicyById(policy.Id)));
+
+        // Cambio real: IsActive = false
+        int? saveCountAtInvalidation = null;
+        _cacheService.OnRemoveMany = _ => saveCountAtInvalidation = _unitOfWork.SaveChangesCallCount;
+
+        await _sut.UpdateStatusAsync(policy.Id, new UpdateSlaPolicyStatusRequest(false));
+
+        Assert.Equal(1, saveCountAtInvalidation);
+        Assert.False(_cacheService.ContainsKey(CacheKeys.SlaPoliciesAll));
+        Assert.False(_cacheService.ContainsKey(CacheKeys.SlaPolicyById(policy.Id)));
+    }
+
     private SlaPolicy SeedPolicy(
         int id,
         TicketPriority priority,
@@ -124,16 +210,22 @@ public sealed class SlaPolicyServiceTests
     private sealed class InMemorySlaPolicyRepository : ISlaPolicyRepository
     {
         public List<SlaPolicy> Policies { get; } = new();
+        public int GetAllCallCount { get; private set; }
+        public int GetByIdCallCount { get; private set; }
 
         public Task<IReadOnlyList<SlaPolicy>> GetAllOrderedByPriorityAsync(
             CancellationToken cancellationToken = default)
         {
+            GetAllCallCount++;
             IReadOnlyList<SlaPolicy> result = Policies.OrderBy(p => p.Priority).ToList();
             return Task.FromResult(result);
         }
 
-        public Task<SlaPolicy?> GetByIdAsync(int id, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Policies.FirstOrDefault(p => p.Id == id));
+        public Task<SlaPolicy?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
+        {
+            GetByIdCallCount++;
+            return Task.FromResult(Policies.FirstOrDefault(p => p.Id == id));
+        }
 
         public Task<SlaPolicy?> GetActiveByPriorityAsync(
             TicketPriority priority,

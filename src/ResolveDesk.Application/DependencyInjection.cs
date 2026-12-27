@@ -12,6 +12,7 @@ public static class DependencyInjection
     {
         services.TryAddSingleton<SlaMonitorOptions>();
         services.TryAddSingleton<ITicketRealtimeNotifier, NullTicketRealtimeNotifier>();
+        services.TryAddSingleton<ICacheService, NullCacheService>();
 
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<ICategoryService, CategoryService>();

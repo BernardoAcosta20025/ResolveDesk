@@ -1,3 +1,4 @@
+using ResolveDesk.Application.Caching;
 using ResolveDesk.Application.DTOs.Categories;
 using ResolveDesk.Application.Interfaces;
 using ResolveDesk.Domain.Entities;
@@ -12,29 +13,51 @@ public sealed class CategoryService : ICategoryService
 
     private readonly ICategoryRepository _categoryRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly ICacheService _cacheService;
 
     public CategoryService(
         ICategoryRepository categoryRepository,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        ICacheService? cacheService = null)
     {
         _categoryRepository = categoryRepository ?? throw new ArgumentNullException(nameof(categoryRepository));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
+        _cacheService = cacheService ?? NullCacheService.Instance;
     }
 
     public async Task<IReadOnlyList<CategoryDto>> GetAllAsync(
         bool includeInactive = false,
         CancellationToken cancellationToken = default)
     {
+        var cacheKey = includeInactive ? CacheKeys.CategoriesAll : CacheKeys.CategoriesActive;
+        var cached = await _cacheService.GetAsync<IReadOnlyList<CategoryDto>>(cacheKey, cancellationToken);
+        if (cached is not null)
+        {
+            return cached;
+        }
+
         var categories = await _categoryRepository.GetAllAsync(includeInactive, cancellationToken);
-        return categories.Select(ToDto).ToList();
+        IReadOnlyList<CategoryDto> result = categories.Select(ToDto).ToList();
+
+        await _cacheService.SetAsync(cacheKey, result, cancellationToken: cancellationToken);
+        return result;
     }
 
     public async Task<CategoryDto> GetByIdAsync(int id, CancellationToken cancellationToken = default)
     {
+        var cacheKey = CacheKeys.CategoryById(id);
+        var cached = await _cacheService.GetAsync<CategoryDto>(cacheKey, cancellationToken);
+        if (cached is not null)
+        {
+            return cached;
+        }
+
         var category = await _categoryRepository.GetByIdAsync(id, cancellationToken)
             ?? throw new NotFoundException($"No se encontró la categoría con id {id}.");
 
-        return ToDto(category);
+        var dto = ToDto(category);
+        await _cacheService.SetAsync(cacheKey, dto, cancellationToken: cancellationToken);
+        return dto;
     }
 
     public async Task<CategoryDto> CreateAsync(
@@ -60,6 +83,9 @@ public sealed class CategoryService : ICategoryService
 
         await _categoryRepository.AddAsync(category, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _cacheService.RemoveManyAsync(
+            [CacheKeys.CategoriesActive, CacheKeys.CategoriesAll],
+            cancellationToken);
 
         return ToDto(category);
     }
@@ -86,6 +112,9 @@ public sealed class CategoryService : ICategoryService
         category.Description = trimmedDescription;
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _cacheService.RemoveManyAsync(
+            [CacheKeys.CategoriesActive, CacheKeys.CategoriesAll, CacheKeys.CategoryById(id)],
+            cancellationToken);
 
         return ToDto(category);
     }
@@ -104,6 +133,9 @@ public sealed class CategoryService : ICategoryService
         {
             category.IsActive = request.IsActive;
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+            await _cacheService.RemoveManyAsync(
+                [CacheKeys.CategoriesActive, CacheKeys.CategoriesAll, CacheKeys.CategoryById(id)],
+                cancellationToken);
         }
 
         return ToDto(category);
