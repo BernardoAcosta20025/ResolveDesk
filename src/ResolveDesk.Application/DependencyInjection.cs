@@ -12,6 +12,7 @@ public static class DependencyInjection
     {
         services.TryAddSingleton<SlaMonitorOptions>();
         services.TryAddSingleton<ITicketRealtimeNotifier, NullTicketRealtimeNotifier>();
+        services.TryAddSingleton<ICacheService, NullCacheService>();
 
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<ICategoryService, CategoryService>();
@@ -21,6 +22,7 @@ public static class DependencyInjection
         services.AddScoped<ITicketCommentService, TicketCommentService>();
         services.AddScoped<ITicketAttachmentService, TicketAttachmentService>();
         services.AddScoped<ISlaMonitorService, SlaMonitorService>();
+        services.AddScoped<IDashboardService, DashboardService>();
 
         return services;
     }

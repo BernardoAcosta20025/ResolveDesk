@@ -1,3 +1,4 @@
+using ResolveDesk.Application.Caching;
 using ResolveDesk.Application.DTOs.Categories;
 using ResolveDesk.Application.Interfaces;
 using ResolveDesk.Application.Services;
@@ -10,11 +11,12 @@ public sealed class CategoryServiceTests
 {
     private readonly InMemoryCategoryRepository _categoryRepository = new();
     private readonly FakeUnitOfWork _unitOfWork = new();
+    private readonly FakeCacheService _cacheService = new();
     private readonly CategoryService _sut;
 
     public CategoryServiceTests()
     {
-        _sut = new CategoryService(_categoryRepository, _unitOfWork);
+        _sut = new CategoryService(_categoryRepository, _unitOfWork, _cacheService);
     }
 
     [Fact]
@@ -127,6 +129,125 @@ public sealed class CategoryServiceTests
             () => _sut.UpdateStatusAsync(999, new UpdateCategoryStatusRequest(false)));
     }
 
+    [Fact]
+    public async Task GetAllAsync_PopulatesCacheAndSeparatesActiveFromAllKeys()
+    {
+        SeedCategory("Soporte Técnico", "Hardware y red", isActive: true);
+        SeedCategory("Legacy", "Archivada", isActive: false);
+
+        var firstActive = await _sut.GetAllAsync(includeInactive: false);
+        var secondActive = await _sut.GetAllAsync(includeInactive: false);
+
+        Assert.Single(firstActive);
+        Assert.Single(secondActive);
+        Assert.Equal(1, _categoryRepository.GetAllCallCount);
+        Assert.True(_cacheService.ContainsKey(CacheKeys.CategoriesActive));
+        Assert.False(_cacheService.ContainsKey(CacheKeys.CategoriesAll));
+
+        var firstAll = await _sut.GetAllAsync(includeInactive: true);
+        var secondAll = await _sut.GetAllAsync(includeInactive: true);
+
+        Assert.Equal(2, firstAll.Count);
+        Assert.Equal(2, secondAll.Count);
+        Assert.Equal(2, _categoryRepository.GetAllCallCount);
+        Assert.True(_cacheService.ContainsKey(CacheKeys.CategoriesAll));
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_PopulatesCacheAndSecondReadHitsCache()
+    {
+        var category = SeedCategory("Accesos", "Cuentas", isActive: true);
+
+        var first = await _sut.GetByIdAsync(category.Id);
+        var second = await _sut.GetByIdAsync(category.Id);
+
+        Assert.Equal(category.Id, first.Id);
+        Assert.Equal(category.Name, second.Name);
+        Assert.Equal(1, _categoryRepository.GetByIdCallCount);
+        Assert.True(_cacheService.ContainsKey(CacheKeys.CategoryById(category.Id)));
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_WhenNotFound_DoesNotPopulateCache()
+    {
+        await Assert.ThrowsAsync<NotFoundException>(() => _sut.GetByIdAsync(999));
+
+        Assert.Equal(0, _cacheService.SetCallCount);
+        Assert.False(_cacheService.ContainsKey(CacheKeys.CategoryById(999)));
+    }
+
+    [Fact]
+    public async Task CreateAsync_InvalidatesListCachesAfterCommit()
+    {
+        var existing = SeedCategory("Soporte", "Soporte TI", isActive: true);
+        await _sut.GetAllAsync(includeInactive: false);
+        await _sut.GetAllAsync(includeInactive: true);
+        await _sut.GetByIdAsync(existing.Id);
+
+        int? saveCountAtInvalidation = null;
+        _cacheService.OnRemoveMany = _ => saveCountAtInvalidation = _unitOfWork.SaveChangesCallCount;
+
+        await _sut.CreateAsync(new CreateCategoryRequest("Redes", "Conectividad"));
+
+        Assert.Equal(1, saveCountAtInvalidation);
+        Assert.False(_cacheService.ContainsKey(CacheKeys.CategoriesActive));
+        Assert.False(_cacheService.ContainsKey(CacheKeys.CategoriesAll));
+        Assert.True(_cacheService.ContainsKey(CacheKeys.CategoryById(existing.Id)));
+        Assert.Contains(CacheKeys.CategoriesActive, _cacheService.RemovedKeys);
+        Assert.Contains(CacheKeys.CategoriesAll, _cacheService.RemovedKeys);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_InvalidatesListsAndTargetEntityAfterCommit()
+    {
+        var target = SeedCategory("General", "Desc 1", isActive: true);
+        var other = SeedCategory("Redes", "Desc 2", isActive: true);
+        await _sut.GetAllAsync(includeInactive: false);
+        await _sut.GetAllAsync(includeInactive: true);
+        await _sut.GetByIdAsync(target.Id);
+        await _sut.GetByIdAsync(other.Id);
+
+        int? saveCountAtInvalidation = null;
+        _cacheService.OnRemoveMany = _ => saveCountAtInvalidation = _unitOfWork.SaveChangesCallCount;
+
+        await _sut.UpdateAsync(target.Id, new UpdateCategoryRequest("General Actualizada", "Desc nueva"));
+
+        Assert.Equal(1, saveCountAtInvalidation);
+        Assert.False(_cacheService.ContainsKey(CacheKeys.CategoriesActive));
+        Assert.False(_cacheService.ContainsKey(CacheKeys.CategoriesAll));
+        Assert.False(_cacheService.ContainsKey(CacheKeys.CategoryById(target.Id)));
+        Assert.True(_cacheService.ContainsKey(CacheKeys.CategoryById(other.Id)));
+    }
+
+    [Fact]
+    public async Task UpdateStatusAsync_InvalidatesOnlyWhenStatusActuallyChanges()
+    {
+        var category = SeedCategory("Facturación", "Pagos", isActive: true);
+        await _sut.GetAllAsync(includeInactive: false);
+        await _sut.GetAllAsync(includeInactive: true);
+        await _sut.GetByIdAsync(category.Id);
+
+        // No-op: mismo estado IsActive = true
+        await _sut.UpdateStatusAsync(category.Id, new UpdateCategoryStatusRequest(true));
+
+        Assert.Equal(0, _unitOfWork.SaveChangesCallCount);
+        Assert.Equal(0, _cacheService.RemoveCallCount);
+        Assert.True(_cacheService.ContainsKey(CacheKeys.CategoriesActive));
+        Assert.True(_cacheService.ContainsKey(CacheKeys.CategoriesAll));
+        Assert.True(_cacheService.ContainsKey(CacheKeys.CategoryById(category.Id)));
+
+        // Cambio real: IsActive = false
+        int? saveCountAtInvalidation = null;
+        _cacheService.OnRemoveMany = _ => saveCountAtInvalidation = _unitOfWork.SaveChangesCallCount;
+
+        await _sut.UpdateStatusAsync(category.Id, new UpdateCategoryStatusRequest(false));
+
+        Assert.Equal(1, saveCountAtInvalidation);
+        Assert.False(_cacheService.ContainsKey(CacheKeys.CategoriesActive));
+        Assert.False(_cacheService.ContainsKey(CacheKeys.CategoriesAll));
+        Assert.False(_cacheService.ContainsKey(CacheKeys.CategoryById(category.Id)));
+    }
+
     private Category SeedCategory(string name, string description, bool isActive)
     {
         var trimmed = name.Trim();
@@ -147,6 +268,8 @@ public sealed class CategoryServiceTests
     {
         private int _sequence;
         public List<Category> Categories { get; } = new();
+        public int GetAllCallCount { get; private set; }
+        public int GetByIdCallCount { get; private set; }
 
         public int NextId() => ++_sequence;
 
@@ -154,6 +277,7 @@ public sealed class CategoryServiceTests
             bool includeInactive = false,
             CancellationToken cancellationToken = default)
         {
+            GetAllCallCount++;
             IEnumerable<Category> query = Categories;
             if (!includeInactive)
             {
@@ -164,8 +288,11 @@ public sealed class CategoryServiceTests
             return Task.FromResult(result);
         }
 
-        public Task<Category?> GetByIdAsync(int id, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Categories.FirstOrDefault(c => c.Id == id));
+        public Task<Category?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
+        {
+            GetByIdCallCount++;
+            return Task.FromResult(Categories.FirstOrDefault(c => c.Id == id));
+        }
 
         public Task<bool> ExistsByNormalizedNameAsync(
             string normalizedName,

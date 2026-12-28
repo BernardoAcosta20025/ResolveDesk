@@ -596,3 +596,38 @@ Accept: application/json
 GET {{baseUrl}}/api/tickets?page=1&pageSize=10
 Authorization: Bearer {{issue10AdminLogin.response.body.accessToken}}
 Accept: application/json
+
+### ============================================================
+### Issue #12 - Caché Redis (Catálogos) y Dashboard Gerencial (Dapper)
+### ============================================================
+
+### Issue #12 - Admin Login
+# @name issue12AdminLogin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "admin@resolvedesk.local",
+  "password": "Admin1234!"
+}
+
+### Issue #12 - 1. List Active Categories (populates/hits Redis cache)
+GET {{baseUrl}}/api/categories
+Authorization: Bearer {{issue12AdminLogin.response.body.accessToken}}
+Accept: application/json
+
+### Issue #12 - 2. List SLA Policies (populates/hits Redis cache)
+GET {{baseUrl}}/api/sla-policies
+Authorization: Bearer {{issue12AdminLogin.response.body.accessToken}}
+Accept: application/json
+
+### Issue #12 - 3. Dashboard Metrics (default 30-day UTC window, atRiskLimit=10)
+GET {{baseUrl}}/api/dashboard/metrics
+Authorization: Bearer {{issue12AdminLogin.response.body.accessToken}}
+Accept: application/json
+
+### Issue #12 - 4. Dashboard Metrics (custom UTC date range & atRiskLimit=15)
+GET {{baseUrl}}/api/dashboard/metrics?fromUtc=2026-12-01T00:00:00Z&toUtc=2026-12-31T23:59:59Z&atRiskLimit=15
+Authorization: Bearer {{issue12AdminLogin.response.body.accessToken}}
+Accept: application/json
