@@ -22,6 +22,7 @@ public static class DependencyInjection
         services.AddScoped<ITicketCommentService, TicketCommentService>();
         services.AddScoped<ITicketAttachmentService, TicketAttachmentService>();
         services.AddScoped<ISlaMonitorService, SlaMonitorService>();
+        services.AddScoped<IDashboardService, DashboardService>();
 
         return services;
     }

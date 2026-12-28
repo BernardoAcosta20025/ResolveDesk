@@ -29,6 +29,8 @@ public static class DependencyInjection
         services.AddDbContext<ResolveDeskDbContext>(options =>
             options.UseNpgsql(connectionString));
 
+        services.AddSingleton<IPostgresConnectionFactory>(_ => new NpgsqlConnectionFactory(connectionString));
+
         services.AddSingleton(TimeProvider.System);
 
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
@@ -83,6 +85,7 @@ public static class DependencyInjection
         services.AddScoped<ITicketRepository, TicketRepository>();
         services.AddScoped<ITicketCommentRepository, TicketCommentRepository>();
         services.AddScoped<ITicketAttachmentRepository, TicketAttachmentRepository>();
+        services.AddScoped<IDashboardQueryRepository, DapperDashboardQueryRepository>();
         services.AddScoped<ITicketFolioGenerator, TicketFolioGenerator>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IAdminSeeder, AdminSeeder>();

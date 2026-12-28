@@ -1,0 +1,27 @@
+namespace ResolveDesk.Application.DTOs.Dashboard;
+
+public sealed record DashboardMetricsDto(
+    DateTime FromUtc,
+    DateTime ToUtc,
+    DateTime PreviousPeriodFromUtc,
+    DateTime PreviousPeriodToUtc,
+    DateTime GeneratedAtUtc,
+    int TotalTickets,
+    IReadOnlyList<TicketStatusCountDto> TicketsByStatus,
+    IReadOnlyList<TicketPriorityCountDto> TicketsByPriority,
+    int SlaEvaluatedTickets,
+    int SlaCompliantTickets,
+    int SlaBreachedTickets,
+    double SlaCompliancePercentage,
+    double SlaTargetPercentage,
+    double SlaBreachedPercentage,
+    double? AverageFirstResponseMinutes,
+    double? AverageResolutionHours,
+    double? PreviousPeriodAverageResolutionHours,
+    double? ResolutionHoursDelta,
+    int ActiveTicketsTotal,
+    int UnassignedActiveTicketsCount,
+    IReadOnlyList<AgentWorkloadDto> WorkloadByAgent,
+    IReadOnlyList<CategoryDistributionDto> TicketsByCategory,
+    int SlaAtRiskTotalCount,
+    IReadOnlyList<SlaAtRiskTicketDto> SlaAtRiskTickets);
