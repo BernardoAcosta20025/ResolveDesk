@@ -631,3 +631,45 @@ Accept: application/json
 GET {{baseUrl}}/api/dashboard/metrics?fromUtc=2026-12-01T00:00:00Z&toUtc=2026-12-31T23:59:59Z&atRiskLimit=15
 Authorization: Bearer {{issue12AdminLogin.response.body.accessToken}}
 Accept: application/json
+
+### ============================================================
+### Issue #13 (Bloque 0) - Perfil y Cambio de Contraseña (V3)
+### ============================================================
+
+### Issue #13 - Login Demo User
+# @name issue13Login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "demo@resolvedesk.local",
+  "password": "Password123!"
+}
+
+### Issue #13 - 1. Get Current User Profile (UserProfileDto: fullName, isActive, createdAtUtc)
+GET {{baseUrl}}/api/auth/me
+Authorization: Bearer {{issue13Login.response.body.accessToken}}
+Accept: application/json
+
+### Issue #13 - 2. Change Password (expected 204 No Content)
+POST {{baseUrl}}/api/auth/change-password
+Authorization: Bearer {{issue13Login.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "currentPassword": "Password123!",
+  "newPassword": "NewPassword456!"
+}
+
+### Issue #13 - 3. Restore Original Password (expected 204 No Content)
+POST {{baseUrl}}/api/auth/change-password
+Authorization: Bearer {{issue13Login.response.body.accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "currentPassword": "NewPassword456!",
+  "newPassword": "Password123!"
+}
