@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { AlertCircle, Loader2 } from 'lucide-react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { extractApiError } from '../../api/problemDetails';
 import { PasswordInput } from '../../components/ui/PasswordInput';
 import { ResolveDeskLogo } from '../../components/ui/ResolveDeskLogo';
@@ -17,6 +17,15 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function LoginPage() {
   const { isAuthenticated, isInitializing, login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const fromLocation = (location.state as { from?: { pathname?: string } } | null)?.from;
+  const redirectTarget =
+    fromLocation?.pathname &&
+    fromLocation.pathname !== '/login' &&
+    fromLocation.pathname !== '/register'
+      ? fromLocation.pathname
+      : '/tickets';
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -25,7 +34,7 @@ export function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!isInitializing && isAuthenticated) {
-    return <Navigate to="/tickets" replace />;
+    return <Navigate to={redirectTarget} replace />;
   }
 
   function validate(): LoginFieldErrors {
@@ -63,7 +72,7 @@ export function LoginPage() {
         email: email.trim(),
         password,
       });
-      navigate('/tickets', { replace: true });
+      navigate(redirectTarget, { replace: true });
     } catch (error) {
       const apiError = extractApiError(error);
       setFieldErrors({
