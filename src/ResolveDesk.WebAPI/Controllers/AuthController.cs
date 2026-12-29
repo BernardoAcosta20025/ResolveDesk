@@ -73,9 +73,30 @@ public sealed class AuthController : ControllerBase
 
     [HttpGet("me")]
     [Authorize(Policy = AuthorizationPolicies.AuthenticatedUser)]
-    [ProducesResponseType<CurrentUserResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    public ActionResult<CurrentUserResponse> Me()
+    [ProducesResponseType<UserProfileDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<UserProfileDto>> Me(CancellationToken cancellationToken)
+    {
+        var userId = GetCurrentUserId();
+        var profile = await _authService.GetCurrentUserProfileAsync(userId, cancellationToken);
+        return Ok(profile);
+    }
+
+    [HttpPost("change-password")]
+    [Authorize(Policy = AuthorizationPolicies.AuthenticatedUser)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> ChangePassword(
+        [FromBody] ChangePasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        var userId = GetCurrentUserId();
+        await _authService.ChangePasswordAsync(userId, request, cancellationToken);
+        return NoContent();
+    }
+
+    private Guid GetCurrentUserId()
     {
         var sub = User.FindFirstValue(JwtRegisteredClaimNames.Sub)
             ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -85,20 +106,6 @@ public sealed class AuthController : ControllerBase
             throw new UnauthorizedException("El token no contiene un identificador de usuario válido.");
         }
 
-        var email = User.FindFirstValue(JwtRegisteredClaimNames.Email)
-            ?? User.FindFirstValue(ClaimTypes.Email)
-            ?? string.Empty;
-
-        var name = User.FindFirstValue(JwtRegisteredClaimNames.Name)
-            ?? User.FindFirstValue(ClaimTypes.Name)
-            ?? string.Empty;
-
-        var role = User.FindFirstValue("role")
-            ?? User.FindFirstValue(ClaimTypes.Role)
-            ?? string.Empty;
-
-        return Ok(new CurrentUserResponse(userId, email, name, role));
+        return userId;
     }
-
-    public sealed record CurrentUserResponse(Guid Id, string Email, string Name, string Role);
 }

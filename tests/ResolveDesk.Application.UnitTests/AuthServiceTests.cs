@@ -238,6 +238,112 @@ public sealed class AuthServiceTests
         Assert.Equal(0, _unitOfWork.SaveChangesCallCount);
     }
 
+    [Fact]
+    public async Task GetCurrentUserProfileAsync_WhenUserExistsAndIsActive_ReturnsFullProfileDto()
+    {
+        var user = SeedUser("laura.gomez@resolvedesk.local", "Password123!", UserRole.Agente, isActive: true);
+        user.FullName = "Laura Gómez";
+
+        var profile = await _sut.GetCurrentUserProfileAsync(user.Id);
+
+        Assert.Equal(user.Id, profile.Id);
+        Assert.Equal("Laura Gómez", profile.FullName);
+        Assert.Equal("laura.gomez@resolvedesk.local", profile.Email);
+        Assert.Equal(UserRole.Agente, profile.Role);
+        Assert.True(profile.IsActive);
+        Assert.Equal(user.CreatedAtUtc, profile.CreatedAtUtc);
+    }
+
+    [Fact]
+    public async Task GetCurrentUserProfileAsync_WhenUserDoesNotExist_ThrowsUnauthorizedException()
+    {
+        await Assert.ThrowsAsync<UnauthorizedException>(
+            () => _sut.GetCurrentUserProfileAsync(Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task GetCurrentUserProfileAsync_WhenUserIsInactive_ThrowsUnauthorizedException()
+    {
+        var user = SeedUser("inactive.profile@resolvedesk.local", "Password123!", UserRole.Solicitante, isActive: false);
+
+        await Assert.ThrowsAsync<UnauthorizedException>(
+            () => _sut.GetCurrentUserProfileAsync(user.Id));
+    }
+
+    [Fact]
+    public async Task ChangePasswordAsync_WithValidRequest_UpdatesPasswordHashAndPersists()
+    {
+        var user = SeedUser("usuario@resolvedesk.local", "CurrentPass123!", UserRole.Solicitante, isActive: true);
+        var originalHash = user.PasswordHash;
+
+        await _sut.ChangePasswordAsync(
+            user.Id,
+            new ChangePasswordRequest("CurrentPass123!", "NewSecurePass456!"));
+
+        Assert.NotEqual(originalHash, user.PasswordHash);
+        Assert.True(_passwordHasher.Verify("NewSecurePass456!", user.PasswordHash));
+        Assert.False(_passwordHasher.Verify("CurrentPass123!", user.PasswordHash));
+        Assert.Equal(1, _unitOfWork.SaveChangesCallCount);
+    }
+
+    [Fact]
+    public async Task ChangePasswordAsync_WhenCurrentPasswordIsIncorrect_ThrowsBusinessRuleExceptionAndDoesNotSave()
+    {
+        var user = SeedUser("usuario@resolvedesk.local", "CurrentPass123!", UserRole.Solicitante, isActive: true);
+        var originalHash = user.PasswordHash;
+
+        var ex = await Assert.ThrowsAsync<BusinessRuleException>(
+            () => _sut.ChangePasswordAsync(
+                user.Id,
+                new ChangePasswordRequest("WrongPass999!", "NewSecurePass456!")));
+
+        Assert.Equal("La contraseña actual es incorrecta.", ex.Message);
+        Assert.Equal(originalHash, user.PasswordHash);
+        Assert.Equal(0, _unitOfWork.SaveChangesCallCount);
+    }
+
+    [Fact]
+    public async Task ChangePasswordAsync_WhenNewPasswordEqualsCurrentPassword_ThrowsBusinessRuleExceptionAndDoesNotSave()
+    {
+        var user = SeedUser("usuario@resolvedesk.local", "SamePassword123!", UserRole.Agente, isActive: true);
+        var originalHash = user.PasswordHash;
+
+        var ex = await Assert.ThrowsAsync<BusinessRuleException>(
+            () => _sut.ChangePasswordAsync(
+                user.Id,
+                new ChangePasswordRequest("SamePassword123!", "SamePassword123!")));
+
+        Assert.Equal("La nueva contraseña debe ser diferente a la actual.", ex.Message);
+        Assert.Equal(originalHash, user.PasswordHash);
+        Assert.Equal(0, _unitOfWork.SaveChangesCallCount);
+    }
+
+    [Fact]
+    public async Task ChangePasswordAsync_WhenUserDoesNotExist_ThrowsUnauthorizedException()
+    {
+        await Assert.ThrowsAsync<UnauthorizedException>(
+            () => _sut.ChangePasswordAsync(
+                Guid.NewGuid(),
+                new ChangePasswordRequest("CurrentPass123!", "NewSecurePass456!")));
+
+        Assert.Equal(0, _unitOfWork.SaveChangesCallCount);
+    }
+
+    [Fact]
+    public async Task ChangePasswordAsync_WhenUserIsInactive_ThrowsUnauthorizedException()
+    {
+        var user = SeedUser("inactive@resolvedesk.local", "CurrentPass123!", UserRole.Solicitante, isActive: false);
+        var originalHash = user.PasswordHash;
+
+        await Assert.ThrowsAsync<UnauthorizedException>(
+            () => _sut.ChangePasswordAsync(
+                user.Id,
+                new ChangePasswordRequest("CurrentPass123!", "NewSecurePass456!")));
+
+        Assert.Equal(originalHash, user.PasswordHash);
+        Assert.Equal(0, _unitOfWork.SaveChangesCallCount);
+    }
+
     private User SeedUser(string email, string password, UserRole role, bool isActive)
     {
         var normalized = email.Trim().ToLowerInvariant();

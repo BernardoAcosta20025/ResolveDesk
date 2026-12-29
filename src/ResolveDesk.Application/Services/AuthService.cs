@@ -10,6 +10,11 @@ public sealed class AuthService : IAuthService
 {
     private const string InvalidCredentialsMessage = "Credenciales inválidas.";
     private const string InvalidRefreshTokenMessage = "Refresh token inválido o expirado.";
+    private const string InvalidSessionMessage = "La sesión de usuario no es válida o la cuenta está inactiva.";
+    private const string IncorrectCurrentPasswordMessage = "La contraseña actual es incorrecta.";
+    private const string SamePasswordMessage = "La nueva contraseña debe ser diferente a la actual.";
+    private const int MinPasswordLength = 8;
+    private const int MaxPasswordLength = 128;
 
     private readonly IUserRepository _userRepository;
     private readonly IRefreshTokenRepository _refreshTokenRepository;
@@ -178,6 +183,59 @@ public sealed class AuthService : IAuthService
         }
 
         storedToken.RevokedAtUtc = utcNow;
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<UserProfileDto> GetCurrentUserProfileAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var user = await _userRepository.GetByIdAsync(userId, cancellationToken);
+        if (user is null || !user.IsActive)
+        {
+            throw new UnauthorizedException(InvalidSessionMessage);
+        }
+
+        return new UserProfileDto(
+            user.Id,
+            user.FullName,
+            user.Email,
+            user.Role,
+            user.IsActive,
+            user.CreatedAtUtc);
+    }
+
+    public async Task ChangePasswordAsync(
+        Guid userId,
+        ChangePasswordRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var user = await _userRepository.GetByIdAsync(userId, cancellationToken);
+        if (user is null || !user.IsActive)
+        {
+            throw new UnauthorizedException(InvalidSessionMessage);
+        }
+
+        if (string.IsNullOrEmpty(request.CurrentPassword) ||
+            !_passwordHasher.Verify(request.CurrentPassword, user.PasswordHash))
+        {
+            throw new BusinessRuleException(IncorrectCurrentPasswordMessage);
+        }
+
+        if (string.IsNullOrWhiteSpace(request.NewPassword) ||
+            request.NewPassword.Length < MinPasswordLength ||
+            request.NewPassword.Length > MaxPasswordLength)
+        {
+            throw new BusinessRuleException(
+                $"La nueva contraseña debe tener entre {MinPasswordLength} y {MaxPasswordLength} caracteres.");
+        }
+
+        if (string.Equals(request.CurrentPassword, request.NewPassword, StringComparison.Ordinal))
+        {
+            throw new BusinessRuleException(SamePasswordMessage);
+        }
+
+        user.PasswordHash = _passwordHasher.Hash(request.NewPassword);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
