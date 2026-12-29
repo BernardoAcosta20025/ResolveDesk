@@ -443,7 +443,8 @@ public sealed class TicketAttachmentServiceTests
 
         public Task<(IReadOnlyList<Ticket> Items, int TotalCount)> GetPagedAsync(
             TicketStatus? status, TicketPriority? priority, int? categoryId, Guid? assignedAgentId,
-            Guid? requesterId, string? search, int page, int pageSize, CancellationToken cancellationToken = default) =>
+            Guid? requesterId, string? search, int page, int pageSize, bool? unassignedOnly = null,
+            CancellationToken cancellationToken = default) =>
             Task.FromResult<(IReadOnlyList<Ticket>, int)>(([], 0));
 
         public Task<IReadOnlyList<TicketHistory>> GetHistoryAsync(Guid ticketId, CancellationToken cancellationToken = default) =>
@@ -492,6 +493,12 @@ public sealed class TicketAttachmentServiceTests
 
         public Task<IReadOnlyList<User>> GetAllAsync(UserRole? role = null, bool? isActive = null, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<User>>(Users);
+
+        public Task<IReadOnlyList<User>> GetActiveByRolesAsync(
+            IReadOnlyCollection<UserRole> roles,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<User>>(
+                Users.Where(u => u.IsActive && roles.Contains(u.Role)).OrderBy(u => u.FullName).ThenBy(u => u.Email).ToList());
 
         public Task<User?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult(Users.FirstOrDefault(u => u.Id == id));

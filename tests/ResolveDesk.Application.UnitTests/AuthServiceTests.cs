@@ -402,6 +402,18 @@ public sealed class AuthServiceTests
             return Task.FromResult(result);
         }
 
+        public Task<IReadOnlyList<User>> GetActiveByRolesAsync(
+            IReadOnlyCollection<UserRole> roles,
+            CancellationToken cancellationToken = default)
+        {
+            IReadOnlyList<User> result = Users
+                .Where(u => u.IsActive && roles.Contains(u.Role))
+                .OrderBy(u => u.FullName)
+                .ThenBy(u => u.Email)
+                .ToList();
+            return Task.FromResult(result);
+        }
+
         public Task<User?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult(Users.FirstOrDefault(u => u.Id == id));
 

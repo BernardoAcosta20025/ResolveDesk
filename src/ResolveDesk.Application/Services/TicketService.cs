@@ -136,6 +136,12 @@ public sealed class TicketService : ITicketService
             throw new BusinessRuleException("El filtro de prioridad especificado no es válido.");
         }
 
+        if (query.UnassignedOnly == true && query.AssignedAgentId.HasValue)
+        {
+            throw new BusinessRuleException(
+                "No se puede combinar el filtro de tickets sin asignar con un agente asignado específico.");
+        }
+
         var page = query.Page < 1 ? 1 : query.Page;
         var pageSize = Math.Clamp(query.PageSize, 1, MaxPageSize);
         Guid? requesterFilter = actorRole == UserRole.Solicitante ? actorUserId : null;
@@ -150,6 +156,7 @@ public sealed class TicketService : ITicketService
             search,
             page,
             pageSize,
+            query.UnassignedOnly,
             cancellationToken);
 
         var totalPages = totalCount == 0
@@ -490,6 +497,21 @@ public sealed class TicketService : ITicketService
         }
 
         return updatedTicket;
+    }
+
+    public async Task<IReadOnlyList<AssignableAgentDto>> GetAssignableAgentsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var users = await _userRepository.GetActiveByRolesAsync(
+            [UserRole.Agente, UserRole.Administrador],
+            cancellationToken);
+
+        return users
+            .Where(u => u.IsActive && u.Role is UserRole.Agente or UserRole.Administrador)
+            .OrderBy(u => u.FullName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(u => u.Email, StringComparer.OrdinalIgnoreCase)
+            .Select(u => new AssignableAgentDto(u.Id, u.FullName, u.Email, u.Role))
+            .ToList();
     }
 
     public async Task<TicketDetailDto> ChangeStatusAsync(

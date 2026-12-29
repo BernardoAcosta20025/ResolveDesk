@@ -824,6 +824,85 @@ public sealed class TicketServiceTests
         Assert.Equal((false, true), _ticketRepository.LastGetByIdFlags);
     }
 
+    [Fact]
+    public async Task GetAssignableAgentsAsync_ReturnsOnlyActiveAgentsAndAdminsOrderedByFullNameThenEmail()
+    {
+        var secondAgent = SeedUser("Ana López", "ana.z@resolvedesk.local", UserRole.Agente, isActive: true);
+        var tieBreakerAgent = SeedUser("Ana López", "ana.a@resolvedesk.local", UserRole.Administrador, isActive: true);
+        SeedUser("Carlos Inactivo", "carlos.inactivo@resolvedesk.local", UserRole.Agente, isActive: false);
+        SeedUser("Admin Inactivo", "admin.inactivo@resolvedesk.local", UserRole.Administrador, isActive: false);
+        SeedUser("Beto Solicitante", "beto.sol@resolvedesk.local", UserRole.Solicitante, isActive: true);
+
+        var result = await _sut.GetAssignableAgentsAsync();
+
+        Assert.Equal(4, result.Count);
+        Assert.Equal(
+            [
+                _admin.Id,
+                _agent.Id,
+                tieBreakerAgent.Id,
+                secondAgent.Id
+            ],
+            result.Select(a => a.Id).ToArray());
+
+        Assert.All(result, agent =>
+            Assert.True(agent.Role is UserRole.Agente or UserRole.Administrador));
+        Assert.Equal("Admin Sistema", result[0].FullName);
+        Assert.Equal("Agente Soporte", result[1].FullName);
+        Assert.Equal("ana.a@resolvedesk.local", result[2].Email);
+        Assert.Equal("ana.z@resolvedesk.local", result[3].Email);
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_WithUnassignedOnlyTrue_PropagatesFilterAndReturnsOnlyUnassignedTickets()
+    {
+        var unassignedTicket = SeedTicket(_requester, "TCK-2026-0301", "Sin agente", assignedAgent: null);
+        SeedTicket(_otherRequester, "TCK-2026-0302", "Ya asignado", status: TicketStatus.Asignado, assignedAgent: _agent);
+
+        var result = await _sut.GetPagedAsync(
+            new TicketFilterQuery(UnassignedOnly: true),
+            _agent.Id,
+            UserRole.Agente);
+
+        Assert.True(_ticketRepository.LastUnassignedOnly);
+        Assert.Null(_ticketRepository.LastRequesterId);
+        var item = Assert.Single(result.Items);
+        Assert.Equal(unassignedTicket.Id, item.Id);
+        Assert.Null(item.AssignedAgentId);
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_ForSolicitanteWithUnassignedOnlyTrue_StillForcesOwnRequesterId()
+    {
+        var ownUnassigned = SeedTicket(_requester, "TCK-2026-0303", "Propio sin asignar", assignedAgent: null);
+        SeedTicket(_otherRequester, "TCK-2026-0304", "Ajeno sin asignar", assignedAgent: null);
+        SeedTicket(_requester, "TCK-2026-0305", "Propio asignado", status: TicketStatus.Asignado, assignedAgent: _agent);
+
+        var result = await _sut.GetPagedAsync(
+            new TicketFilterQuery(UnassignedOnly: true),
+            _requester.Id,
+            UserRole.Solicitante);
+
+        Assert.True(_ticketRepository.LastUnassignedOnly);
+        Assert.Equal(_requester.Id, _ticketRepository.LastRequesterId);
+        var item = Assert.Single(result.Items);
+        Assert.Equal(ownUnassigned.Id, item.Id);
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_WhenUnassignedOnlyCombinedWithAssignedAgentId_ThrowsBusinessRuleException()
+    {
+        var exception = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            _sut.GetPagedAsync(
+                new TicketFilterQuery(AssignedAgentId: _agent.Id, UnassignedOnly: true),
+                _agent.Id,
+                UserRole.Agente));
+
+        Assert.Equal(
+            "No se puede combinar el filtro de tickets sin asignar con un agente asignado específico.",
+            exception.Message);
+    }
+
     private User SeedUser(string fullName, string email, UserRole role, bool isActive)
     {
         var user = new User
@@ -982,6 +1061,8 @@ public sealed class TicketServiceTests
         public List<TicketHistory> HistoryEntries { get; } = new();
         public (Guid TicketId, uint RowVersion)? LastSetOriginalRowVersion { get; private set; }
         public (bool IncludeDetails, bool AsNoTracking)? LastGetByIdFlags { get; private set; }
+        public bool? LastUnassignedOnly { get; private set; }
+        public Guid? LastRequesterId { get; private set; }
 
         public Task AddAsync(Ticket ticket, CancellationToken cancellationToken = default)
         {
@@ -1014,8 +1095,12 @@ public sealed class TicketServiceTests
             string? search,
             int page,
             int pageSize,
+            bool? unassignedOnly = null,
             CancellationToken cancellationToken = default)
         {
+            LastUnassignedOnly = unassignedOnly;
+            LastRequesterId = requesterId;
+
             IEnumerable<Ticket> query = Tickets;
 
             if (status.HasValue)
@@ -1036,6 +1121,11 @@ public sealed class TicketServiceTests
             if (assignedAgentId.HasValue)
             {
                 query = query.Where(t => t.AssignedAgentId == assignedAgentId.Value);
+            }
+
+            if (unassignedOnly == true)
+            {
+                query = query.Where(t => t.AssignedAgentId == null);
             }
 
             if (requesterId.HasValue)
@@ -1153,6 +1243,18 @@ public sealed class TicketServiceTests
             bool? isActive = null,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<User>>(Users.ToList());
+
+        public Task<IReadOnlyList<User>> GetActiveByRolesAsync(
+            IReadOnlyCollection<UserRole> roles,
+            CancellationToken cancellationToken = default)
+        {
+            IReadOnlyList<User> result = Users
+                .Where(u => u.IsActive && roles.Contains(u.Role))
+                .OrderBy(u => u.FullName)
+                .ThenBy(u => u.Email)
+                .ToList();
+            return Task.FromResult(result);
+        }
 
         public Task<User?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult(Users.FirstOrDefault(u => u.Id == id));
