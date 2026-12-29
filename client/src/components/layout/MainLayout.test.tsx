@@ -45,37 +45,37 @@ function renderLayoutWithRole(role: UserRole) {
 }
 
 describe('MainLayout — navegación dinámica RBAC, pie de sidebar y campana de notificaciones', () => {
-  it('muestra únicamente los enlaces de Solicitante sin Dashboard KPIs ni sección ADMINISTRACIÓN', () => {
+  it('muestra únicamente los enlaces de Solicitante en Operación sin Dashboard KPIs, ADMINISTRACIÓN ni Perfil redundante', () => {
     renderLayoutWithRole('Solicitante');
 
     const nav = screen.getByRole('navigation', { name: 'Menú por rol' });
     expect(within(nav).getByRole('link', { name: 'Bandeja de Tickets' })).toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: 'Nuevo Ticket' })).toBeInTheDocument();
-    expect(within(nav).getByRole('link', { name: 'Perfil' })).toBeInTheDocument();
 
     expect(within(nav).queryByRole('link', { name: 'Dashboard KPIs' })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole('link', { name: 'Perfil' })).not.toBeInTheDocument();
     expect(within(nav).queryByText(/administración/i)).not.toBeInTheDocument();
     expect(within(nav).queryByRole('link', { name: 'Categorías' })).not.toBeInTheDocument();
     expect(within(nav).queryByRole('link', { name: 'Políticas SLA' })).not.toBeInTheDocument();
     expect(within(nav).queryByRole('link', { name: 'Usuarios y Roles' })).not.toBeInTheDocument();
   });
 
-  it('muestra Dashboard KPIs y Nuevo Ticket para Agente pero oculta completamente ADMINISTRACIÓN', () => {
+  it('muestra Dashboard KPIs y Nuevo Ticket para Agente pero oculta completamente ADMINISTRACIÓN y Perfil en sidebar', () => {
     renderLayoutWithRole('Agente');
 
     const nav = screen.getByRole('navigation', { name: 'Menú por rol' });
     expect(within(nav).getByRole('link', { name: 'Bandeja de Tickets' })).toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: 'Nuevo Ticket' })).toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: 'Dashboard KPIs' })).toBeInTheDocument();
-    expect(within(nav).getByRole('link', { name: 'Perfil' })).toBeInTheDocument();
 
+    expect(within(nav).queryByRole('link', { name: 'Perfil' })).not.toBeInTheDocument();
     expect(within(nav).queryByText(/administración/i)).not.toBeInTheDocument();
     expect(within(nav).queryByRole('link', { name: 'Categorías' })).not.toBeInTheDocument();
     expect(within(nav).queryByRole('link', { name: 'Políticas SLA' })).not.toBeInTheDocument();
     expect(within(nav).queryByRole('link', { name: 'Usuarios y Roles' })).not.toBeInTheDocument();
   });
 
-  it('muestra todas las secciones incluyendo ADMINISTRACIÓN para Administrador', () => {
+  it('muestra Operación y ADMINISTRACIÓN para Administrador sin Perfil redundante en sidebar', () => {
     renderLayoutWithRole('Administrador');
 
     const nav = screen.getByRole('navigation', { name: 'Menú por rol' });
@@ -86,7 +86,20 @@ describe('MainLayout — navegación dinámica RBAC, pie de sidebar y campana de
     expect(within(nav).getByRole('link', { name: 'Categorías' })).toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: 'Políticas SLA' })).toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: 'Usuarios y Roles' })).toBeInTheDocument();
-    expect(within(nav).getByRole('link', { name: 'Perfil' })).toBeInTheDocument();
+    expect(within(nav).queryByRole('link', { name: 'Perfil' })).not.toBeInTheDocument();
+  });
+
+  it('mantiene el enlace Perfil disponible dentro del menú desplegable de usuario en Topbar', async () => {
+    const user = userEvent.setup();
+    renderLayoutWithRole('Solicitante');
+
+    const userMenuButton = screen.getByRole('button', { name: /laura gómez/i });
+    await user.click(userMenuButton);
+
+    const menu = screen.getByRole('menu', { name: 'Menú de usuario' });
+    const profileItem = within(menu).getByRole('menuitem', { name: 'Perfil' });
+    expect(profileItem).toHaveAttribute('href', '/profile');
+    expect(within(menu).getByRole('menuitem', { name: 'Cerrar sesión' })).toBeInTheDocument();
   });
 
   it('muestra Mesa operativa · v1.0 (sin v2.4) y campana en 0 sin badge fijo "4"', async () => {

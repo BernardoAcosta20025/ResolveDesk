@@ -150,4 +150,9 @@
     background-color: var(--color-canvas);
     color: var(--color-on-canvas);
   }
+
+  input[type="password"]::-ms-reveal,
+  input[type="password"]::-ms-clear {
+    display: none;
+  }
 }

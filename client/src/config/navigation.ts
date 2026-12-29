@@ -5,7 +5,6 @@ import {
   FolderKanban,
   Inbox,
   PlusCircle,
-  User,
   Users,
 } from 'lucide-react';
 import type { UserRole } from '../types/auth';
@@ -20,7 +19,7 @@ export interface NavigationItem {
 }
 
 export interface NavigationSection {
-  id: 'operation' | 'administration' | 'account';
+  id: 'operation' | 'administration';
   label?: string;
   items: readonly NavigationItem[];
 }
@@ -91,19 +90,6 @@ export const NAVIGATION_SECTIONS: readonly NavigationSection[] = [
         to: '/admin/users',
         icon: Users,
         allowedRoles: ADMIN_ROLES,
-        end: true,
-      },
-    ],
-  },
-  {
-    id: 'account',
-    items: [
-      {
-        id: 'profile',
-        label: 'Perfil',
-        to: '/profile',
-        icon: User,
-        allowedRoles: ALL_ROLES,
         end: true,
       },
     ],

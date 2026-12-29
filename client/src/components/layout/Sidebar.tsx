@@ -25,73 +25,74 @@ export function Sidebar({ userRole, isOpen, onClose }: SidebarProps) {
 
       <aside
         aria-label="Navegación principal"
-        className={`fixed inset-y-0 left-0 z-40 flex min-h-screen w-sidebar shrink-0 flex-col justify-between border-r border-navy-hover bg-navy-dark text-on-navy-dark transition-transform duration-200 ease-drawer-enter lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex h-screen w-sidebar shrink-0 flex-col border-r border-navy-hover bg-navy-dark text-on-navy-dark transition-transform duration-200 ease-drawer-enter lg:sticky lg:top-0 lg:self-start lg:translate-x-0 ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div>
-          <div className="flex h-topbar items-center justify-between border-b border-navy-hover px-4">
-            <Link
-              to="/tickets"
-              onClick={onClose}
-              className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-on-navy-dark"
-            >
-              <ResolveDeskLogo variant="primary-icon" size="sm" />
-            </Link>
+        <div className="flex h-topbar shrink-0 items-center justify-between border-b border-navy-hover px-4">
+          <Link
+            to="/tickets"
+            onClick={onClose}
+            className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-on-navy-dark"
+          >
+            <ResolveDeskLogo variant="primary-icon" size="sm" />
+          </Link>
 
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Cerrar menú"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-sm text-on-navy-dark/80 transition-colors duration-150 ease-state-change hover:bg-navy-hover hover:text-on-navy-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-on-navy-dark lg:hidden"
-            >
-              <X className="h-5 w-5" aria-hidden="true" />
-            </button>
-          </div>
-
-          <nav aria-label="Menú por rol" className="flex flex-col gap-1 px-3 py-4">
-            {visibleSections.map((section, index) => (
-              <div
-                key={section.id}
-                className={
-                  index > 0 ? 'mt-2 border-t border-navy-hover pt-3' : undefined
-                }
-              >
-                {section.label ? (
-                  <span className="mb-1.5 block px-3 text-label-sm uppercase text-on-navy-dark/50">
-                    {section.label}
-                  </span>
-                ) : null}
-
-                <div className="flex flex-col gap-1">
-                  {section.items.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <NavLink
-                        key={item.id}
-                        to={item.to}
-                        end={item.end}
-                        onClick={onClose}
-                        className={({ isActive }) =>
-                          `flex items-center gap-3 rounded-sm px-3 py-2 text-label-lg transition-colors duration-150 ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-on-navy-dark ${
-                            isActive
-                              ? 'bg-navy-active text-on-navy-dark'
-                              : 'text-on-navy-dark/80 hover:bg-navy-hover hover:text-on-navy-dark'
-                          }`
-                        }
-                      >
-                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>{item.label}</span>
-                      </NavLink>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </nav>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar menú"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-sm text-on-navy-dark/80 transition-colors duration-150 ease-state-change hover:bg-navy-hover hover:text-on-navy-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-on-navy-dark lg:hidden"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
         </div>
 
-        <div className="border-t border-navy-hover px-4 py-3">
+        <nav
+          aria-label="Menú por rol"
+          className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-4"
+        >
+          {visibleSections.map((section, index) => (
+            <div
+              key={section.id}
+              className={
+                index > 0 ? 'mt-2 border-t border-navy-hover pt-3' : undefined
+              }
+            >
+              {section.label ? (
+                <span className="mb-1.5 block px-3 text-label-sm uppercase text-on-navy-dark/50">
+                  {section.label}
+                </span>
+              ) : null}
+
+              <div className="flex flex-col gap-1">
+                {section.items.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <NavLink
+                      key={item.id}
+                      to={item.to}
+                      end={item.end}
+                      onClick={onClose}
+                      className={({ isActive }) =>
+                        `flex items-center gap-3 rounded-sm px-3 py-2 text-label-lg transition-colors duration-150 ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-on-navy-dark ${
+                          isActive
+                            ? 'bg-navy-active text-on-navy-dark'
+                            : 'text-on-navy-dark/80 hover:bg-navy-hover hover:text-on-navy-dark'
+                        }`
+                      }
+                    >
+                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{item.label}</span>
+                    </NavLink>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        <div className="shrink-0 border-t border-navy-hover px-4 py-3">
           <div className="flex items-center gap-2">
             <span
               className="h-2 w-2 shrink-0 rounded-full bg-status-resolved"
