@@ -1,0 +1,153 @@
+@import "tailwindcss";
+
+@theme {
+  /* Sidebar & estructura oscura */
+  --color-navy-dark: #0F172A;
+  --color-on-navy-dark: #FFFFFF;
+  --color-navy-hover: #1E293B;
+  --color-navy-active: #1E3A8A;
+
+  /* Primarios corporativos */
+  --color-primary: #1E3A8A;
+  --color-on-primary: #FFFFFF;
+  --color-primary-hover: #1E40AF;
+  --color-primary-soft: #EFF6FF;
+  --color-on-primary-soft: #1E3A8A;
+
+  /* Canvas y superficies */
+  --color-canvas: #F1F5F9;
+  --color-on-canvas: #0F172A;
+  --color-surface: #FFFFFF;
+  --color-on-surface: #0F172A;
+  --color-surface-subtle: #F8FAFC;
+  --color-on-surface-subtle: #475569;
+  --color-on-surface-muted: #64748B;
+
+  /* Bordes */
+  --color-border-subtle: #CBD5E1;
+  --color-border-light: #E2E8F0;
+
+  /* Acento / Advertencia */
+  --color-accent: #EAB308;
+  --color-on-accent: #0F172A;
+  --color-accent-bg: #FEF9C3;
+  --color-on-accent-bg: #713F12;
+
+  /* Estados semánticos */
+  --color-status-open: #2563EB;
+  --color-status-open-bg: #EFF6FF;
+  --color-on-status-open-bg: #1E40AF;
+
+  --color-status-in-progress: #4F46E5;
+  --color-status-in-progress-bg: #EEF2FF;
+  --color-on-status-in-progress-bg: #3730A3;
+
+  --color-status-waiting: #EAB308;
+  --color-status-waiting-bg: #FEF9C3;
+  --color-on-status-waiting-bg: #713F12;
+
+  --color-status-resolved: #16A34A;
+  --color-status-resolved-bg: #DCFCE7;
+  --color-on-status-resolved-bg: #14532D;
+
+  --color-status-closed: #64748B;
+  --color-status-closed-bg: #F1F5F9;
+  --color-on-status-closed-bg: #334155;
+
+  --color-status-sla-breached: #DC2626;
+  --color-status-sla-breached-bg: #FEE2E2;
+  --color-on-status-sla-breached-bg: #991B1B;
+
+  /* Prioridades */
+  --color-priority-low-bg: #F1F5F9;
+  --color-on-priority-low-bg: #475569;
+  --color-priority-medium-bg: #EFF6FF;
+  --color-on-priority-medium-bg: #1E40AF;
+  --color-priority-high-bg: #FEF3C7;
+  --color-on-priority-high-bg: #92400E;
+  --color-priority-critical-bg: #FEE2E2;
+  --color-on-priority-critical-bg: #991B1B;
+
+  /* Tipografía */
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "Spline Sans Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Escala tipográfica Stitch */
+  --text-headline-lg: 1.5rem;
+  --text-headline-lg--line-height: 2rem;
+  --text-headline-lg--letter-spacing: -0.02em;
+  --text-headline-lg--font-weight: 600;
+
+  --text-headline-lg-mobile: 1.25rem;
+  --text-headline-lg-mobile--line-height: 1.75rem;
+  --text-headline-lg-mobile--letter-spacing: -0.01em;
+  --text-headline-lg-mobile--font-weight: 600;
+
+  --text-headline-md: 1.125rem;
+  --text-headline-md--line-height: 1.5rem;
+  --text-headline-md--letter-spacing: -0.01em;
+  --text-headline-md--font-weight: 600;
+
+  --text-title-sm: 0.875rem;
+  --text-title-sm--line-height: 1.25rem;
+  --text-title-sm--font-weight: 600;
+
+  --text-body-md: 0.875rem;
+  --text-body-md--line-height: 1.25rem;
+  --text-body-md--font-weight: 400;
+
+  --text-body-sm: 0.8125rem;
+  --text-body-sm--line-height: 1.125rem;
+  --text-body-sm--font-weight: 400;
+
+  --text-label-lg: 0.875rem;
+  --text-label-lg--line-height: 1.25rem;
+  --text-label-lg--font-weight: 500;
+
+  --text-label-md: 0.75rem;
+  --text-label-md--line-height: 1rem;
+  --text-label-md--font-weight: 500;
+
+  --text-label-sm: 0.75rem;
+  --text-label-sm--line-height: 1rem;
+  --text-label-sm--letter-spacing: 0.03em;
+  --text-label-sm--font-weight: 600;
+
+  --text-mono-md: 0.8125rem;
+  --text-mono-md--line-height: 1.125rem;
+  --text-mono-md--font-weight: 500;
+
+  --text-mono-sm: 0.75rem;
+  --text-mono-sm--line-height: 1rem;
+  --text-mono-sm--font-weight: 500;
+
+  /* Dimensiones del Layout Maestro */
+  --spacing-sidebar: 240px;
+  --spacing-topbar: 64px;
+
+  /* Radios sobrios */
+  --radius-sm: 6px;
+  --radius-default: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-full: 9999px;
+
+  /* Curvas de transición */
+  --ease-state-change: ease-out;
+  --ease-drawer-enter: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-on-canvas);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--color-canvas);
+    color: var(--color-on-canvas);
+  }
+}
