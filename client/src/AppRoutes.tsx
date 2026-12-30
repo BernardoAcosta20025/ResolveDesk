@@ -8,6 +8,7 @@ import { RegisterPage } from './pages/auth/RegisterPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { ProfilePage } from './pages/profile/ProfilePage';
 import { CreateTicketPage } from './pages/tickets/CreateTicketPage';
+import { TicketDetailPage } from './pages/tickets/TicketDetailPage';
 import { TicketsInboxPage } from './pages/tickets/TicketsInboxPage';
 
 export function AppRoutes() {
@@ -20,17 +21,7 @@ export function AppRoutes() {
         <Route element={<MainLayout />}>
           <Route path="/tickets" element={<TicketsInboxPage />} />
           <Route path="/tickets/new" element={<CreateTicketPage />} />
-          <Route
-            path="/tickets/:id"
-            element={
-              <PlaceholderPage
-                viewCode="V6"
-                title="Detalle de Ticket"
-                description="Vista operativa de ticket con hilo de comentarios públicos, notas internas, adjuntos, control de estados, SLA y bitácora en vivo."
-                sprintBadge="Sprint 4 · Issue #14"
-              />
-            }
-          />
+          <Route path="/tickets/:id" element={<TicketDetailPage />} />
           <Route path="/profile" element={<ProfilePage />} />
 
           <Route
