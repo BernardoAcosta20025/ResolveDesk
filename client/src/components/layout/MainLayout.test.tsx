@@ -174,6 +174,9 @@ describe('MainLayout — navegación dinámica RBAC, pie de sidebar y campana de
     await user.click(ticketLink);
 
     expect(signalRValue.markAsRead).toHaveBeenCalledWith('notif-1');
+    expect(
+      screen.queryByRole('dialog', { name: 'Notificaciones' }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText('Detalle Ticket Vivo')).toBeInTheDocument();
   });
 });

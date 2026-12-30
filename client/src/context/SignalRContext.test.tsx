@@ -410,4 +410,47 @@ describe('SignalRContext — JWT refresh, reconexión y notificaciones en vivo',
     expect(screen.getByTestId('unread-count')).toHaveTextContent('2');
     expect(screen.getByTestId('latest-notif')).toHaveTextContent('TCK-2026-0200');
   });
+
+  it('deduplica notificaciones idénticas entregadas dos veces por grupos SignalR superpuestos', async () => {
+    mockGetAccessToken.mockReturnValue(
+      buildJwtWithExp(Math.floor(Date.now() / 1000) + 600),
+    );
+
+    render(
+      <AuthContext.Provider value={createAuthValue(agentUser)}>
+        <SignalRProvider>
+          <SignalRProbe />
+        </SignalRProvider>
+      </AuthContext.Provider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('connection-state')).toHaveTextContent('connected');
+    });
+
+    const duplicateCommentEvent: TicketCommentAddedEvent = {
+      ticketId: 'ticket-dup-1',
+      folio: 'TCK-2026-0301',
+      requesterId: 'user-requester',
+      assignedAgentId: agentUser.id,
+      comment: {
+        id: 'comment-dup-99',
+        ticketId: 'ticket-dup-1',
+        authorId: 'user-requester',
+        authorName: 'Sofía Ramírez',
+        body: 'Mensaje recibido por role:staff y ticket:{id}.',
+        isInternalNote: false,
+        createdAtUtc: '2026-12-29T13:00:00Z',
+      },
+      occurredAtUtc: '2026-12-29T13:00:00Z',
+    };
+
+    act(() => {
+      triggerServerEvent('TicketCommentAdded', duplicateCommentEvent);
+      triggerServerEvent('TicketCommentAdded', duplicateCommentEvent);
+    });
+
+    expect(screen.getByTestId('notif-count')).toHaveTextContent('1');
+    expect(screen.getByTestId('unread-count')).toHaveTextContent('1');
+  });
 });

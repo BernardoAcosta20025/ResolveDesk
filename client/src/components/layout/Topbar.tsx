@@ -195,16 +195,16 @@ export function Topbar({
                   </p>
                 </div>
               ) : (
-                <ul className="max-h-80 divide-y divide-border-light overflow-y-auto">
+                <ul className="max-h-80 divide-y divide-border-light overflow-x-hidden overflow-y-auto">
                   {notifications.map((item) => (
-                    <li key={item.id}>
+                    <li key={item.id} className="min-w-0">
                       <Link
                         to={`/tickets/${item.ticketId}`}
                         onClick={() => {
                           onMarkAsRead?.(item.id);
                           setIsNotifOpen(false);
                         }}
-                        className={`flex items-start gap-2.5 px-4 py-3 transition-colors duration-150 ease-state-change hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
+                        className={`flex min-w-0 items-start gap-2.5 px-4 py-3 transition-colors duration-150 ease-state-change hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
                           item.read ? 'bg-surface' : 'bg-primary-soft/40'
                         }`}
                       >
@@ -213,9 +213,9 @@ export function Topbar({
                           className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${SEVERITY_DOT_CLASS[item.severity]}`}
                         />
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center justify-between gap-2">
                             <span
-                              className={`font-mono text-mono-sm tabular-nums ${SEVERITY_FOLIO_CLASS[item.severity]}`}
+                              className={`min-w-0 truncate font-mono text-mono-sm tabular-nums ${SEVERITY_FOLIO_CLASS[item.severity]}`}
                             >
                               {item.folio}
                             </span>
@@ -223,7 +223,7 @@ export function Topbar({
                               {formatUtcShortDateTime(item.occurredAtUtc)}
                             </span>
                           </div>
-                          <p className="mt-0.5 text-body-sm text-on-surface">
+                          <p className="mt-0.5 break-words [overflow-wrap:anywhere] text-body-sm text-on-surface">
                             {item.message}
                           </p>
                         </div>

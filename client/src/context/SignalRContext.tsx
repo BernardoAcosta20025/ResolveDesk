@@ -50,13 +50,6 @@ const HUB_EVENT_NAMES: readonly SignalRHubEventName[] = [
   'SlaAlertTriggered',
 ];
 
-function createNotificationId(prefix: string): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return `${prefix}-${crypto.randomUUID()}`;
-  }
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
 function buildNotificationForEvent<K extends SignalRHubEventName>(
   eventName: K,
   payload: SignalREventMap[K],
@@ -69,7 +62,7 @@ function buildNotificationForEvent<K extends SignalRHubEventName>(
         return null;
       }
       return {
-        id: createNotificationId('created'),
+        id: `TicketCreated:${event.ticket.id}:${event.occurredAtUtc}:${event.ticket.rowVersion}`,
         ticketId: event.ticket.id,
         folio: event.ticket.folio,
         type: 'TicketCreated',
@@ -86,7 +79,7 @@ function buildNotificationForEvent<K extends SignalRHubEventName>(
         return null;
       }
       return {
-        id: createNotificationId('updated'),
+        id: `TicketUpdated:${event.ticket.id}:${event.occurredAtUtc}:${event.ticket.rowVersion}:${event.changedFields.join(',')}`,
         ticketId: event.ticket.id,
         folio: event.ticket.folio,
         type: 'TicketUpdated',
@@ -104,7 +97,7 @@ function buildNotificationForEvent<K extends SignalRHubEventName>(
       }
       const isAssignedToMe = event.assignedAgentId === currentUserId;
       return {
-        id: createNotificationId('assigned'),
+        id: `TicketAssigned:${event.ticket.id}:${event.occurredAtUtc}:${event.assignedAgentId}`,
         ticketId: event.ticket.id,
         folio: event.ticket.folio,
         type: 'TicketAssigned',
@@ -124,7 +117,7 @@ function buildNotificationForEvent<K extends SignalRHubEventName>(
       }
       const statusLabel = formatTicketStatus(event.newStatus);
       return {
-        id: createNotificationId('status'),
+        id: `TicketStatusChanged:${event.ticket.id}:${event.occurredAtUtc}:${event.previousStatus}:${event.newStatus}`,
         ticketId: event.ticket.id,
         folio: event.ticket.folio,
         type: 'TicketStatusChanged',
@@ -144,7 +137,7 @@ function buildNotificationForEvent<K extends SignalRHubEventName>(
         return null;
       }
       return {
-        id: createNotificationId('comment'),
+        id: `TicketCommentAdded:${event.ticketId}:${event.comment.id}:${event.occurredAtUtc}`,
         ticketId: event.ticketId,
         folio: event.folio,
         type: 'TicketCommentAdded',
@@ -163,7 +156,7 @@ function buildNotificationForEvent<K extends SignalRHubEventName>(
         return null;
       }
       return {
-        id: createNotificationId('attachment'),
+        id: `TicketAttachmentUploaded:${event.ticketId}:${event.attachment.id}:${event.occurredAtUtc}`,
         ticketId: event.ticketId,
         folio: event.folio,
         type: 'TicketAttachmentUploaded',
@@ -178,7 +171,7 @@ function buildNotificationForEvent<K extends SignalRHubEventName>(
       const event = payload as SlaAlertTriggeredEvent;
       const isBreached = event.alertType === 'Breached';
       return {
-        id: createNotificationId('sla'),
+        id: `SlaAlertTriggered:${event.ticketId}:${event.alertType}:${event.occurredAtUtc}`,
         ticketId: event.ticketId,
         folio: event.folio,
         type: 'SlaAlertTriggered',
@@ -440,6 +433,9 @@ export function SignalRProvider({ children }: SignalRProviderProps) {
         if (notification) {
           setScopedNotifications((prev) => {
             const existing = prev.userId === authenticatedUserId ? prev.items : [];
+            if (existing.some((item) => item.id === notification.id)) {
+              return prev;
+            }
             return {
               userId: authenticatedUserId,
               items: [notification, ...existing].slice(0, MAX_NOTIFICATIONS),
