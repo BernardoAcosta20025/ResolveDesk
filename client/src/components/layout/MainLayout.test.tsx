@@ -4,10 +4,18 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthContext } from '../../context/useAuth';
 import type { AuthContextValue } from '../../context/useAuth';
+import {
+  DEFAULT_SIGNALR_CONTEXT_VALUE,
+  SignalRContext,
+} from '../../context/useSignalR';
+import type { SignalRContextValue } from '../../context/useSignalR';
 import type { UserProfile, UserRole } from '../../types/auth';
 import { MainLayout } from './MainLayout';
 
-function renderLayoutWithRole(role: UserRole) {
+function renderLayoutWithRole(
+  role: UserRole,
+  signalROverrides: Partial<SignalRContextValue> = {},
+) {
   const user: UserProfile = {
     id: '00000000-0000-0000-0000-000000000001',
     fullName: 'Laura Gómez',
@@ -27,21 +35,32 @@ function renderLayoutWithRole(role: UserRole) {
     refreshProfile: vi.fn(),
   };
 
+  const signalRValue: SignalRContextValue = {
+    ...DEFAULT_SIGNALR_CONTEXT_VALUE,
+    connectionState: 'connected',
+    markAsRead: vi.fn(),
+    markAllAsRead: vi.fn(),
+    ...signalROverrides,
+  };
+
   render(
     <MemoryRouter initialEntries={['/tickets']}>
       <AuthContext.Provider value={authValue}>
-        <Routes>
-          <Route element={<MainLayout />}>
-            <Route path="/tickets" element={<div>Contenido Bandeja</div>} />
-            <Route path="/profile" element={<div>Contenido Perfil</div>} />
-          </Route>
-          <Route path="/login" element={<div>Pantalla Login</div>} />
-        </Routes>
+        <SignalRContext.Provider value={signalRValue}>
+          <Routes>
+            <Route element={<MainLayout />}>
+              <Route path="/tickets" element={<div>Contenido Bandeja</div>} />
+              <Route path="/tickets/:id" element={<div>Detalle Ticket Vivo</div>} />
+              <Route path="/profile" element={<div>Contenido Perfil</div>} />
+            </Route>
+            <Route path="/login" element={<div>Pantalla Login</div>} />
+          </Routes>
+        </SignalRContext.Provider>
       </AuthContext.Provider>
     </MemoryRouter>,
   );
 
-  return { authValue };
+  return { authValue, signalRValue };
 }
 
 describe('MainLayout — navegación dinámica RBAC, pie de sidebar y campana de notificaciones', () => {
@@ -115,5 +134,46 @@ describe('MainLayout — navegación dinámica RBAC, pie de sidebar y campana de
     await user.click(notifButton);
     expect(screen.getByText('0 nuevas')).toBeInTheDocument();
     expect(screen.getByText(/\/hubs\/tickets/)).toBeInTheDocument();
+  });
+
+  it('muestra notificaciones reales de SignalR, permite marcarlas como leídas y navegar al ticket', async () => {
+    const user = userEvent.setup();
+    const { signalRValue } = renderLayoutWithRole('Agente', {
+      connectionState: 'reconnecting',
+      unreadCount: 1,
+      notifications: [
+        {
+          id: 'notif-1',
+          ticketId: 'ticket-42',
+          folio: 'TCK-2026-0042',
+          type: 'SlaAlertTriggered',
+          message: 'SLA vencido en Caída de VPN',
+          severity: 'error',
+          occurredAtUtc: '2026-12-29T12:15:00Z',
+          read: false,
+        },
+      ],
+    });
+
+    expect(screen.getByLabelText('Tiempo real: reconectando...')).toBeInTheDocument();
+
+    const notifButton = screen.getByRole('button', {
+      name: 'Notificaciones, 1 sin leer',
+    });
+    await user.click(notifButton);
+
+    expect(screen.getByText('TCK-2026-0042')).toBeInTheDocument();
+
+    const markAllButton = screen.getByRole('button', {
+      name: 'Marcar todas como leídas',
+    });
+    await user.click(markAllButton);
+    expect(signalRValue.markAllAsRead).toHaveBeenCalledTimes(1);
+
+    const ticketLink = screen.getByRole('link', { name: /TCK-2026-0042/i });
+    await user.click(ticketLink);
+
+    expect(signalRValue.markAsRead).toHaveBeenCalledWith('notif-1');
+    expect(screen.getByText('Detalle Ticket Vivo')).toBeInTheDocument();
   });
 });

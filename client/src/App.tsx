@@ -1,12 +1,15 @@
 import { BrowserRouter } from 'react-router-dom';
 import { AppRoutes } from './AppRoutes';
 import { AuthProvider } from './context/AuthContext';
+import { SignalRProvider } from './context/SignalRContext';
 
 export function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <AppRoutes />
+        <SignalRProvider>
+          <AppRoutes />
+        </SignalRProvider>
       </AuthProvider>
     </BrowserRouter>
   );

@@ -2,11 +2,19 @@ import { useEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { getPageTitleByPathname } from '../../config/navigation';
 import { useAuth } from '../../context/useAuth';
+import { useSignalR } from '../../context/useSignalR';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 
 export function MainLayout() {
   const { user, logout } = useAuth();
+  const {
+    connectionState,
+    notifications,
+    unreadCount,
+    markAsRead,
+    markAllAsRead,
+  } = useSignalR();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -45,6 +53,7 @@ export function MainLayout() {
     <div className="flex min-h-screen bg-canvas">
       <Sidebar
         userRole={user.role}
+        connectionState={connectionState}
         isOpen={isSidebarOpen}
         onClose={() => setOpenForPathname(null)}
       />
@@ -53,7 +62,10 @@ export function MainLayout() {
         <Topbar
           title={pageTitle}
           user={user}
-          unreadCount={0}
+          notifications={notifications}
+          unreadCount={unreadCount}
+          onMarkAsRead={markAsRead}
+          onMarkAllAsRead={markAllAsRead}
           onOpenSidebar={() => setOpenForPathname(location.pathname)}
           onLogout={handleLogout}
         />
