@@ -64,6 +64,7 @@ public sealed class TicketRepository : ITicketRepository
         string? search,
         int page,
         int pageSize,
+        bool? unassignedOnly = null,
         CancellationToken cancellationToken = default)
     {
         IQueryable<Ticket> query = _dbContext.Tickets.AsNoTracking();
@@ -86,6 +87,11 @@ public sealed class TicketRepository : ITicketRepository
         if (assignedAgentId.HasValue)
         {
             query = query.Where(t => t.AssignedAgentId == assignedAgentId.Value);
+        }
+
+        if (unassignedOnly == true)
+        {
+            query = query.Where(t => t.AssignedAgentId == null);
         }
 
         if (requesterId.HasValue)

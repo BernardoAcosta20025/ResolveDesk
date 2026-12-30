@@ -32,6 +32,18 @@ public sealed class TicketsController : ControllerBase
         return Ok(result);
     }
 
+    [HttpGet("assignable-agents")]
+    [Authorize(Policy = AuthorizationPolicies.AgentOrAdmin)]
+    [ProducesResponseType<IReadOnlyList<AssignableAgentDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyList<AssignableAgentDto>>> GetAssignableAgents(
+        CancellationToken cancellationToken = default)
+    {
+        var agents = await _ticketService.GetAssignableAgentsAsync(cancellationToken);
+        return Ok(agents);
+    }
+
     [HttpGet("{id:guid}")]
     [ProducesResponseType<TicketDetailDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

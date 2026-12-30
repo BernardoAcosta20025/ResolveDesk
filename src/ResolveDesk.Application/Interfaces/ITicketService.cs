@@ -55,6 +55,9 @@ public interface ITicketService
         UserRole actorRole,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<AssignableAgentDto>> GetAssignableAgentsAsync(
+        CancellationToken cancellationToken = default);
+
     Task<TicketDetailDto> ChangeStatusAsync(
         Guid ticketId,
         ChangeTicketStatusRequest request,

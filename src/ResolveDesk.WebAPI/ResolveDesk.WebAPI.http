@@ -673,3 +673,28 @@ Accept: application/json
   "currentPassword": "NewPassword456!",
   "newPassword": "Password123!"
 }
+
+### ============================================================
+### Issue #14 (Bloque 0) - Agentes asignables y Cola General (unassignedOnly)
+### ============================================================
+
+### Issue #14 - Admin/Agent Login
+# @name issue14StaffLogin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "admin@resolvedesk.local",
+  "password": "Admin1234!"
+}
+
+### Issue #14 - 1. List Assignable Agents (AgentOrAdmin, expected 200 OK)
+GET {{baseUrl}}/api/tickets/assignable-agents
+Authorization: Bearer {{issue14StaffLogin.response.body.accessToken}}
+Accept: application/json
+
+### Issue #14 - 2. List Unassigned Tickets / Cola General (expected 200 OK)
+GET {{baseUrl}}/api/tickets?unassignedOnly=true&page=1&pageSize=20
+Authorization: Bearer {{issue14StaffLogin.response.body.accessToken}}
+Accept: application/json

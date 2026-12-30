@@ -36,6 +36,25 @@ public sealed class UserRepository : IUserRepository
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<User>> GetActiveByRolesAsync(
+        IReadOnlyCollection<UserRole> roles,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(roles);
+
+        if (roles.Count == 0)
+        {
+            return [];
+        }
+
+        return await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.IsActive && roles.Contains(u.Role))
+            .OrderBy(u => u.FullName)
+            .ThenBy(u => u.Email)
+            .ToListAsync(cancellationToken);
+    }
+
     public Task<User?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         return _dbContext.Users.FirstOrDefaultAsync(u => u.Id == id, cancellationToken);

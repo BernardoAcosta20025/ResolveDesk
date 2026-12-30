@@ -214,6 +214,9 @@ internal sealed class FakeTicketService : ITicketService
     public Task<TicketDetailDto> AssignAsync(Guid ticketId, AssignTicketRequest request, Guid actorUserId, UserRole actorRole, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 
+    public Task<IReadOnlyList<AssignableAgentDto>> GetAssignableAgentsAsync(CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
     public Task<TicketDetailDto> ChangeStatusAsync(Guid ticketId, ChangeTicketStatusRequest request, Guid actorUserId, UserRole actorRole, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 }

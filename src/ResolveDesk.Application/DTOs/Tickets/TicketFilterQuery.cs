@@ -7,6 +7,7 @@ public sealed record TicketFilterQuery(
     TicketPriority? Priority = null,
     int? CategoryId = null,
     Guid? AssignedAgentId = null,
+    bool? UnassignedOnly = null,
     string? Search = null,
     int Page = 1,
     int PageSize = 20);

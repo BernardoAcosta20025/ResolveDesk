@@ -2,16 +2,46 @@ import { X } from 'lucide-react';
 import { Link, NavLink } from 'react-router-dom';
 import { getVisibleNavigationSections } from '../../config/navigation';
 import type { UserRole } from '../../types/auth';
+import type { SignalRConnectionState } from '../../types/realtime';
 import { ResolveDeskLogo } from '../ui/ResolveDeskLogo';
 
 interface SidebarProps {
   userRole: UserRole;
+  connectionState?: SignalRConnectionState;
   isOpen: boolean;
   onClose: () => void;
 }
 
-export function Sidebar({ userRole, isOpen, onClose }: SidebarProps) {
+const CONNECTION_STATUS_META: Record<
+  SignalRConnectionState,
+  { dotClass: string; tooltip: string }
+> = {
+  connected: {
+    dotClass: 'bg-status-resolved',
+    tooltip: 'Tiempo real: conectado',
+  },
+  connecting: {
+    dotClass: 'bg-accent',
+    tooltip: 'Tiempo real: conectando...',
+  },
+  reconnecting: {
+    dotClass: 'bg-accent',
+    tooltip: 'Tiempo real: reconectando...',
+  },
+  disconnected: {
+    dotClass: 'bg-status-closed',
+    tooltip: 'Tiempo real: desconectado',
+  },
+};
+
+export function Sidebar({
+  userRole,
+  connectionState = 'disconnected',
+  isOpen,
+  onClose,
+}: SidebarProps) {
   const visibleSections = getVisibleNavigationSections(userRole);
+  const connectionMeta = CONNECTION_STATUS_META[connectionState];
 
   return (
     <>
@@ -93,9 +123,13 @@ export function Sidebar({ userRole, isOpen, onClose }: SidebarProps) {
         </nav>
 
         <div className="shrink-0 border-t border-navy-hover px-4 py-3">
-          <div className="flex items-center gap-2">
+          <div
+            className="flex items-center gap-2"
+            title={connectionMeta.tooltip}
+            aria-label={connectionMeta.tooltip}
+          >
             <span
-              className="h-2 w-2 shrink-0 rounded-full bg-status-resolved"
+              className={`h-2 w-2 shrink-0 rounded-full ${connectionMeta.dotClass}`}
               aria-hidden="true"
             />
             <span className="text-label-md text-on-navy-dark/70">

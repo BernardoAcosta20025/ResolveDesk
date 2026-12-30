@@ -7,6 +7,9 @@ import { LoginPage } from './pages/auth/LoginPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { ProfilePage } from './pages/profile/ProfilePage';
+import { CreateTicketPage } from './pages/tickets/CreateTicketPage';
+import { TicketDetailPage } from './pages/tickets/TicketDetailPage';
+import { TicketsInboxPage } from './pages/tickets/TicketsInboxPage';
 
 export function AppRoutes() {
   return (
@@ -16,39 +19,9 @@ export function AppRoutes() {
 
       <Route element={<ProtectedRoute />}>
         <Route element={<MainLayout />}>
-          <Route
-            path="/tickets"
-            element={
-              <PlaceholderPage
-                viewCode="V4"
-                title="Bandeja de Tickets"
-                description="Listado paginado con filtros por estado, prioridad, categoría, búsqueda por folio y vista responsiva para solicitantes y agentes."
-                sprintBadge="Sprint 4 · Issue #14"
-              />
-            }
-          />
-          <Route
-            path="/tickets/new"
-            element={
-              <PlaceholderPage
-                viewCode="V5"
-                title="Crear Ticket"
-                description="Formulario de registro de incidencias con selección de categoría activa, prioridad y carga de archivos adjuntos."
-                sprintBadge="Sprint 4 · Issue #14"
-              />
-            }
-          />
-          <Route
-            path="/tickets/:id"
-            element={
-              <PlaceholderPage
-                viewCode="V6"
-                title="Detalle de Ticket"
-                description="Vista operativa de ticket con hilo de comentarios públicos, notas internas, adjuntos, control de estados, SLA y bitácora en vivo."
-                sprintBadge="Sprint 4 · Issue #14"
-              />
-            }
-          />
+          <Route path="/tickets" element={<TicketsInboxPage />} />
+          <Route path="/tickets/new" element={<CreateTicketPage />} />
+          <Route path="/tickets/:id" element={<TicketDetailPage />} />
           <Route path="/profile" element={<ProfilePage />} />
 
           <Route

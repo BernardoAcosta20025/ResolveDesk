@@ -2,14 +2,36 @@ import { useEffect, useRef, useState } from 'react';
 import { Bell, ChevronDown, LogOut, Menu, Shield, User } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { UserProfile } from '../../types/auth';
+import type {
+  RealtimeNotificationItem,
+  RealtimeNotificationSeverity,
+} from '../../types/realtime';
+import { formatUtcShortDateTime } from '../../utils/ticketFormatting';
 
 interface TopbarProps {
   title: string;
   user: UserProfile;
+  notifications?: readonly RealtimeNotificationItem[];
   unreadCount?: number;
+  onMarkAsRead?: (notificationId: string) => void;
+  onMarkAllAsRead?: () => void;
   onOpenSidebar: () => void;
   onLogout: () => Promise<void>;
 }
+
+const SEVERITY_DOT_CLASS: Record<RealtimeNotificationSeverity, string> = {
+  info: 'bg-primary',
+  warning: 'bg-accent',
+  error: 'bg-status-sla-breached',
+  success: 'bg-status-resolved',
+};
+
+const SEVERITY_FOLIO_CLASS: Record<RealtimeNotificationSeverity, string> = {
+  info: 'text-primary',
+  warning: 'text-on-accent-bg',
+  error: 'text-status-sla-breached',
+  success: 'text-on-status-resolved-bg',
+};
 
 function getInitials(fullName: string): string {
   const parts = fullName
@@ -31,7 +53,10 @@ function getInitials(fullName: string): string {
 export function Topbar({
   title,
   user,
+  notifications = [],
   unreadCount = 0,
+  onMarkAsRead,
+  onMarkAllAsRead,
   onOpenSidebar,
   onLogout,
 }: TopbarProps) {
@@ -135,25 +160,78 @@ export function Topbar({
               aria-label="Notificaciones"
               className="absolute right-0 z-30 mt-2 w-80 rounded-default border border-border-subtle bg-surface"
             >
-              <div className="flex items-center justify-between border-b border-border-light px-4 py-3">
-                <span className="text-title-sm text-on-surface">Notificaciones</span>
-                <span className="text-label-md tabular-nums text-primary">
-                  {unreadCount} nuevas
-                </span>
+              <div className="flex items-center justify-between gap-2 border-b border-border-light px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-title-sm text-on-surface">
+                    Notificaciones
+                  </span>
+                  <span className="text-label-md tabular-nums text-primary">
+                    {unreadCount} nuevas
+                  </span>
+                </div>
+
+                {unreadCount > 0 && onMarkAllAsRead ? (
+                  <button
+                    type="button"
+                    onClick={() => onMarkAllAsRead()}
+                    className="rounded-sm px-1.5 py-0.5 text-label-md text-primary transition-colors duration-150 ease-state-change hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    Marcar todas como leídas
+                  </button>
+                ) : null}
               </div>
 
-              <div className="px-4 py-5 text-center">
-                <p className="text-body-sm text-on-surface-subtle">
-                  Sin notificaciones por el momento.
-                </p>
-                <p className="mt-1 text-label-md text-on-surface-muted">
-                  Las alertas en tiempo real de{' '}
-                  <span className="font-mono text-mono-sm text-on-surface-subtle">
-                    /hubs/tickets
-                  </span>{' '}
-                  se activarán en el Sprint 4.
-                </p>
-              </div>
+              {notifications.length === 0 ? (
+                <div className="px-4 py-5 text-center">
+                  <p className="text-body-sm text-on-surface-subtle">
+                    Sin notificaciones por el momento.
+                  </p>
+                  <p className="mt-1 text-label-md text-on-surface-muted">
+                    Las alertas en tiempo real de{' '}
+                    <span className="font-mono text-mono-sm text-on-surface-subtle">
+                      /hubs/tickets
+                    </span>{' '}
+                    aparecerán aquí.
+                  </p>
+                </div>
+              ) : (
+                <ul className="max-h-80 divide-y divide-border-light overflow-x-hidden overflow-y-auto">
+                  {notifications.map((item) => (
+                    <li key={item.id} className="min-w-0">
+                      <Link
+                        to={`/tickets/${item.ticketId}`}
+                        onClick={() => {
+                          onMarkAsRead?.(item.id);
+                          setIsNotifOpen(false);
+                        }}
+                        className={`flex min-w-0 items-start gap-2.5 px-4 py-3 transition-colors duration-150 ease-state-change hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
+                          item.read ? 'bg-surface' : 'bg-primary-soft/40'
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${SEVERITY_DOT_CLASS[item.severity]}`}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex min-w-0 items-center justify-between gap-2">
+                            <span
+                              className={`min-w-0 truncate font-mono text-mono-sm tabular-nums ${SEVERITY_FOLIO_CLASS[item.severity]}`}
+                            >
+                              {item.folio}
+                            </span>
+                            <span className="shrink-0 font-mono text-mono-sm tabular-nums text-on-surface-muted">
+                              {formatUtcShortDateTime(item.occurredAtUtc)}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 break-words [overflow-wrap:anywhere] text-body-sm text-on-surface">
+                            {item.message}
+                          </p>
+                        </div>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           ) : null}
         </div>

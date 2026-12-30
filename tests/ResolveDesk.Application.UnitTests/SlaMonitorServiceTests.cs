@@ -310,6 +310,7 @@ public sealed class SlaMonitorServiceTests
             string? search,
             int page,
             int pageSize,
+            bool? unassignedOnly = null,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<(IReadOnlyList<Ticket>, int)>(([], 0));
 
